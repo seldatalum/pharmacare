@@ -1,0 +1,50 @@
+# OS & Editor
+.DS_Store
+.idea/
+
+# Flutter / Dart
+pharmacare/.dart_tool/
+pharmacare/.flutter-plugins-dependencies
+pharmacare/.pub-cache/
+pharmacare/.pub/
+pharmacare/build/
+pharmacare/coverage/
+pharmacare/**/doc/api/
+pharmacare/**/ios/Flutter/.last_build_id
+pharmacare/android/app/debug
+pharmacare/android/app/profile
+pharmacare/android/app/release
+pharmacare/app.*.symbols
+pharmacare/app.*.map.json
+pharmacare/*.iml
+pharmacare/*.ipr
+pharmacare/*.iws
+
+# Backend secrets & dependencies
+pharmacare-backend/node_modules/
+pharmacare-backend/.env
+
+# Private local settings and exports
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.xcconfig
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+key.properties
+*.log
+*.db
+*.sqlite*
+*.dump
+*.backup
+*.zip
+*.bundle
+.vscode/
+*.xcuserstate
+xcuserdata/
+node_modules/

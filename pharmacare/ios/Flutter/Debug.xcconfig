@@ -1,0 +1,5 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+#include "Generated.xcconfig"
+
+PHARMACARE_BUNDLE_ID = com.example.pharmacare
+#include? "Signing.local.xcconfig"
