@@ -1,3 +1,4 @@
+import 'domain.dart' show enDates;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
 import 'alerts.dart';
 
-const ocean = Color(0xff006c68), mint = Color(0xff9af2d5);
+const ocean = Color(0xff4546b5), mint = Color(0xffc3c6ff);
 final settings = ValueNotifier<int>(0);
 late SharedPreferences prefs;
+bool get english => prefs.getBool('pc.en') ?? false;
+String lang(String tr, String en) => english ? en : tr;
 bool get simple => prefs.getBool('care.simple') ?? false;
 bool get motion => !simple && !(prefs.getBool('care.still') ?? false);
 Duration get speed => Duration(milliseconds: motion ? 310 : 0);
@@ -15,17 +18,17 @@ ThemeData careTheme(Brightness b) {
   final dark = b == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: ocean, brightness: b).copyWith(
       primary: dark ? mint : ocean,
-      onPrimary: dark ? const Color(0xff003934) : Colors.white,
-      surface: dark ? const Color(0xff172d33) : Colors.white,
-      onSurface: dark ? const Color(0xffeef9f8) : const Color(0xff132e37),
+      onPrimary: dark ? const Color(0xff171854) : Colors.white,
+      surface: dark ? const Color(0xff1b2036) : Colors.white,
+      onSurface: dark ? const Color(0xfff4f5ff) : const Color(0xff151935),
       onSurfaceVariant:
-          dark ? const Color(0xffb6cbcb) : const Color(0xff50666e),
+          dark ? const Color(0xffc4c9e1) : const Color(0xff475069),
       primaryContainer:
-          dark ? const Color(0xff154d48) : const Color(0xffd7f4ea));
+          dark ? const Color(0xff373969) : const Color(0xffe3e5ff));
   final base = ThemeData(useMaterial3: true, colorScheme: scheme);
   return base.copyWith(
       scaffoldBackgroundColor:
-          dark ? const Color(0xff0d1d23) : const Color(0xfff2f7f6),
+          dark ? const Color(0xff0e1222) : const Color(0xfff6f7ff),
       textTheme: base.textTheme.copyWith(
           bodyMedium:
               TextStyle(fontSize: 16, height: 1.4, color: scheme.onSurface),
@@ -69,44 +72,52 @@ class _Root extends State<PharmaRoot> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
       valueListenable: settings,
-      builder: (c, v, _) => MaterialApp.router(
-          locale: const Locale('tr', 'TR'),
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          supportedLocales: const [Locale('tr', 'TR')],
-          routerConfig: widget.router,
-          debugShowCheckedModeBanner: false,
-          title: 'PharmaCare',
-          theme: careTheme(Brightness.light),
-          darkTheme: careTheme(Brightness.dark),
-          themeMode: ThemeMode.values[prefs.getInt('care.theme') ?? 0],
-          themeAnimationDuration: speed,
-          builder: (context, child) {
-            final media = MediaQuery.of(context);
-            return MediaQuery(
-                data: media.copyWith(
-                    disableAnimations: media.disableAnimations || !motion,
-                    textScaler: simple && media.textScaler.scale(16) < 20
-                        ? TextScaler.linear(1.25)
-                        : media.textScaler),
-                child: locked
-                    ? Scaffold(
-                        body: Center(
-                            child: FilledButton.icon(
-                                onPressed: () async {
-                                  try {
-                                    if (await LocalAuthentication()
-                                            .authenticate(
-                                                localizedReason:
-                                                    'PharmaCare kilidini aç') &&
-                                        mounted) setState(() => locked = false);
-                                  } catch (_) {}
-                                },
-                                icon: const Icon(Icons.lock_open),
-                                label: const Text('Kilidi aç'))))
-                    : prefs.getBool('care.welcome') == true
-                        ? child!
-                        : const Intro());
-          }));
+      builder: (c, v, _) {
+        enDates = english;
+        return MaterialApp.router(
+            locale:
+                english ? const Locale('en', 'US') : const Locale('tr', 'TR'),
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            supportedLocales: const [Locale('tr', 'TR'), Locale('en', 'US')],
+            routerConfig: widget.router,
+            debugShowCheckedModeBanner: false,
+            title: 'PharmaCare',
+            theme: careTheme(Brightness.light),
+            darkTheme: careTheme(Brightness.dark),
+            themeMode: ThemeMode.values[prefs.getInt('care.theme') ?? 0],
+            themeAnimationDuration: speed,
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                  data: media.copyWith(
+                      disableAnimations: media.disableAnimations || !motion,
+                      textScaler: TextScaler.linear(
+                          (media.textScaler.scale(16) /
+                                  16 *
+                                  (prefs.getDouble("pc.scale") ?? 1.0))
+                              .clamp(simple ? 1.25 : 1.0, 4.0)
+                              .toDouble())),
+                  child: locked
+                      ? Scaffold(
+                          body: Center(
+                              child: FilledButton.icon(
+                                  onPressed: () async {
+                                    try {
+                                      if (await LocalAuthentication()
+                                              .authenticate(
+                                                  localizedReason:
+                                                      'PharmaCare kilidini aç') &&
+                                          mounted)
+                                        setState(() => locked = false);
+                                    } catch (_) {}
+                                  },
+                                  icon: const Icon(Icons.lock_open),
+                                  label: Text(lang('Kilidi aç', 'Unlock')))))
+                      : prefs.getBool('care.welcome') == true
+                          ? child!
+                          : const Intro());
+            });
+      });
 }
 
 class Intro extends StatefulWidget {
@@ -118,23 +129,29 @@ class Intro extends StatefulWidget {
 class _Intro extends State<Intro> {
   final pages = PageController();
   int index = 0;
-  static const slides = [
-    (
-      Icons.medication_outlined,
-      'Günün bir bakışta',
-      'İlaçlarını ve yaklaşan saatleri tek bir zaman çizelgesinde takip et.'
-    ),
-    (
-      Icons.notifications_active_outlined,
-      'Hatırlatmalar sana uysun',
-      'Günleri ve saatleri seç. Bildirimden aldığını kaydet, ertele veya atla.'
-    ),
-    (
-      Icons.volunteer_activism_outlined,
-      'Paylaşım senin elinde',
-      'Yalnızca onay verdiğin kişi seçtiğin profili görebilir. Erişimi dilediğinde sonlandır.'
-    )
-  ];
+  List<(IconData, String, String)> get slides => [
+        (
+          Icons.medication_outlined,
+          lang('Günün bir bakışta', 'Your day at a glance'),
+          lang(
+              'İlaçlarını ve yaklaşan saatleri tek bir zaman çizelgesinde takip et.',
+              'Track your medicines and upcoming reminders on one timeline.')
+        ),
+        (
+          Icons.notifications_active_outlined,
+          lang('Hatırlatmalar sana uysun', 'Reminders that fit your day'),
+          lang(
+              'Günleri ve saatleri seç. Bildirimden aldığını kaydet, ertele veya atla.',
+              'Pick days and times. Record, snooze or skip directly from a notification.')
+        ),
+        (
+          Icons.volunteer_activism_outlined,
+          lang('Paylaşım senin elinde', 'You control sharing'),
+          lang(
+              'Yalnızca onay verdiğin kişi seçtiğin profili görebilir. Erişimi dilediğinde sonlandır.',
+              'Only people you approve can view your selected profile. Revoke access at any time.')
+        )
+      ];
   Future<void> finish(bool ask) async {
     if (ask) {
       try {
@@ -164,7 +181,8 @@ class _Intro extends State<Intro> {
                           TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
                   const Spacer(),
                   TextButton(
-                      onPressed: () => finish(false), child: const Text('Atla'))
+                      onPressed: () => finish(false),
+                      child: Text(lang('Atla', 'Skip')))
                 ]),
                 Expanded(
                     child: PageView.builder(
@@ -261,7 +279,7 @@ class _Intro extends State<Intro> {
                                 curve: Curves.easeOut),
                         child: Text(index == 2
                             ? 'Bildirimleri ayarla ve başla'
-                            : 'Devam et'))),
+                            : lang('Devam et', 'Continue')))),
                 TextButton(
                     onPressed: () async {
                       await prefs.setBool('care.simple', !simple);

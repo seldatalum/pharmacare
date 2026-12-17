@@ -1,19 +1,37 @@
 typedef RowData = Map<String, dynamic>;
-const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-const months = [
-  'Ocak',
-  'Şubat',
-  'Mart',
-  'Nisan',
-  'Mayıs',
-  'Haziran',
-  'Temmuz',
-  'Ağustos',
-  'Eylül',
-  'Ekim',
-  'Kasım',
-  'Aralık'
-];
+bool enDates = false;
+List<String> get weekdays => enDates
+    ? const ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    : const ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+List<String> get months => enDates
+    ? const [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+      ]
+    : const [
+        'Ocak',
+        'Şubat',
+        'Mart',
+        'Nisan',
+        'Mayıs',
+        'Haziran',
+        'Temmuz',
+        'Ağustos',
+        'Eylül',
+        'Ekim',
+        'Kasım',
+        'Aralık'
+      ];
 String two(int n) => n.toString().padLeft(2, '0');
 String day(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
 String dateText(DateTime d) => '${d.day} ${months[d.month - 1]} ${d.year}';
@@ -106,9 +124,13 @@ class Stats {
     return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
   }
 
-  String get summary => events.isEmpty
-      ? 'Bu aralıkta zamanı gelmiş doz yok.'
-      : '${events.length} dozdan $taken alındı, $skipped atlandı. $missed doz için yanıt yok. Uyum $rate.${missed > 0 ? " En sık yanıtsız kalan saat $forgotten." : ""}';
+  String get summary => enDates
+      ? events.isEmpty
+          ? 'No doses due in this period.'
+          : '${events.length} due, $taken taken, $skipped skipped and $missed unanswered. Recorded as taken: $rate.${missed > 0 ? " Most frequent unanswered time: $forgotten." : ""}'
+      : events.isEmpty
+          ? 'Bu aralıkta zamanı gelmiş doz yok.'
+          : '${events.length} dozdan $taken alındı, $skipped atlandı. $missed doz için yanıt yok. Uyum $rate.${missed > 0 ? " En sık yanıtsız kalan saat $forgotten." : ""}';
 }
 
 class PlanDraft {

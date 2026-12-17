@@ -1,0 +1,3 @@
+PHARMACARE_BUNDLE_ID = com.example.pharmacare
+#include? "../Flutter/Signing.local.xcconfig"
+#include? "../Flutter/Generated.xcconfig"

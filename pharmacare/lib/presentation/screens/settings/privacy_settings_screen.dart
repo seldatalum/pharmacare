@@ -1,3 +1,5 @@
+import '../../../care/login_memory.dart';
+import 'package:pharmacare/care/offline.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:local_auth/local_auth.dart';
@@ -246,7 +248,27 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     // Telefon hafızasındaki (SharedPreferences) tüm kalıntıları uçur
                     final prefs = await SharedPreferences.getInstance();
                     if (uid != null) {
+                      try {
+                        await LoginMemory.save(null);
+                      } catch (_) {}
                       await prefs.remove('care.avatar.$uid');
+                      await prefs.remove('widget.$uid');
+                      for (final k in prefs
+                          .getKeys()
+                          .where((k) => ['unit', 'capacity', 'photo'].any(
+                              (prefix) => k.startsWith('pc.$prefix.$uid.')))
+                          .toList()) {
+                        await prefs.remove(k);
+                      }
+                      try {
+                        for (final k in (await vault.readAll())
+                            .keys
+                            .where((k) => k.startsWith(scope(uid)))) {
+                          await vault.delete(key: k);
+                        }
+                      } catch (_) {
+                        _showError('Yerel kayıtlar temizlenemedi.');
+                      }
                       try {
                         final dir = Directory(
                             '${(await getApplicationSupportDirectory()).path}/care/$uid');

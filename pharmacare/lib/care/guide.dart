@@ -81,7 +81,7 @@ extension Guide on _Care {
     }
   }
 
-  Future<void> guide() async {
+  Future<void> guide([int mode = 3]) async {
     final leaflet = TextEditingController(), question = TextEditingController();
     String product = factCards.keys.first, summary = '', reply = '';
     bool waiting = false;
@@ -116,93 +116,99 @@ extension Guide on _Care {
       }
 
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        note(
-            'Kaynaklı soru-cevap • Yetişkinler için NHS bilgileri. Etken maddeyi kutudan kendin doğrula.'),
-        Wrap(spacing: 6, children: [
-          for (final s in factCards.keys)
-            ChoiceChip(
-                label: Text(s),
-                selected: s == product,
-                onSelected: (_) => u(() {
-                      product = s;
-                      reply = '';
-                      question.clear();
-                    }))
-        ]),
-        gap,
-        field(question, 'Etken maddeyle ilgili soru',
-            hint: 'Ne işe yarar?',
-            suffix: IconButton(
-                onPressed: () =>
-                    u(() => reply = answer(product, question.text)),
-                icon: const Icon(Icons.send_outlined))),
-        Wrap(spacing: 6, children: [
-          for (final q in ['Nedir?', 'Hangi formları var?'])
-            ActionChip(
-                label: Text(q),
-                onPressed: () => u(() {
-                      question.text = q;
-                      reply = answer(product, q);
-                    }))
-        ]),
-        gap,
-        Text(reply.isEmpty ? card.what : reply),
-        Wrap(children: [
-          TextButton.icon(
-              onPressed: () => speak(reply.isEmpty ? card.what : reply),
-              icon: const Icon(Icons.volume_up),
-              label: const Text('Dinle')),
-          TextButton(onPressed: () => tts.stop(), child: const Text('Durdur')),
-          TextButton(
-              onPressed: () => launchUrl(Uri.parse(card.url),
-                  mode: LaunchMode.externalApplication),
-              child: const Text('NHS kaynağı ↗'))
-        ]),
-        const Divider(height: 28),
-        bold('Prospektüsü oku', 21),
-        gap,
-        note(
-            'Fotoğrafın metni cihazda çıkarılır. OCR hatalı olabilir. Metni orijinaliyle karşılaştır.'),
-        TextButton.icon(
-            onPressed: () async {
-              final text = await recognize(c, whole: true);
-              if (text != null && c.mounted)
-                u(() {
-                  leaflet.text = text;
-                  summary = '';
-                });
-            },
-            icon: const Icon(Icons.document_scanner_outlined),
-            label: const Text('Prospektüsü tara')),
-        TextField(
-            controller: leaflet,
-            onChanged: (_) => u(() => summary = ''),
-            maxLines: 5,
-            decoration: const InputDecoration(
-                hintText: 'Metin yapıştır veya kamerayla tara')),
-        Wrap(children: [
-          TextButton.icon(
-              onPressed: () => speak(leaflet.text),
-              icon: const Icon(Icons.volume_up_outlined),
-              label: const Text('Orijinali dinle')),
-          TextButton(onPressed: () => tts.stop(), child: const Text('Durdur'))
-        ]),
-        if (own?['ai'] == true)
-          FilledButton(
-              onPressed: waiting ? null : summarize,
-              child: Text(waiting ? 'Metin işleniyor…' : 'Groq ile sadeleştir'))
-        else
-          note('Sadeleştirme için sunucuda Groq anahtarı gerekiyor.'),
-        if (summary.isNotEmpty) ...[
+        if (mode != 1) ...[
+          note(
+              'Kaynaklı soru-cevap • Yetişkinler için NHS bilgileri. Etken maddeyi kutudan kendin doğrula.'),
+          Wrap(spacing: 6, children: [
+            for (final s in factCards.keys)
+              ChoiceChip(
+                  label: Text(s),
+                  selected: s == product,
+                  onSelected: (_) => u(() {
+                        product = s;
+                        reply = '';
+                        question.clear();
+                      }))
+          ]),
           gap,
-          bold('Yapay zekâ çıktısı'),
-          Text(summary),
-          TextButton(
-              onPressed: () => speak(summary), child: const Text('Özeti dinle'))
+          field(question, 'Etken maddeyle ilgili soru',
+              hint: 'Ne işe yarar?',
+              suffix: IconButton(
+                  onPressed: () =>
+                      u(() => reply = answer(product, question.text)),
+                  icon: const Icon(Icons.send_outlined))),
+          Wrap(spacing: 6, children: [
+            for (final q in ['Nedir?', 'Hangi formları var?'])
+              ActionChip(
+                  label: Text(q),
+                  onPressed: () => u(() {
+                        question.text = q;
+                        reply = answer(product, q);
+                      }))
+          ]),
+          gap,
+          Text(reply.isEmpty ? card.what : reply),
+          Wrap(children: [
+            TextButton.icon(
+                onPressed: () => speak(reply.isEmpty ? card.what : reply),
+                icon: const Icon(Icons.volume_up),
+                label: const Text('Dinle')),
+            TextButton(
+                onPressed: () => tts.stop(), child: const Text('Durdur')),
+            TextButton(
+                onPressed: () => launchUrl(Uri.parse(card.url),
+                    mode: LaunchMode.externalApplication),
+                child: const Text('NHS kaynağı ↗'))
+          ]),
         ],
-        gap,
-        note(
-            'Özet hata içerebilir. Kullanım kararları için orijinal talimatı, hekimini ve eczacını esas al. Bu ekran hiçbir planı değiştirmez.')
+        if (mode == 1) ...[
+          bold('Prospektüsü oku', 21),
+          gap,
+          note(
+              'Fotoğrafın metni cihazda çıkarılır. OCR hatalı olabilir. Metni orijinaliyle karşılaştır.'),
+          TextButton.icon(
+              onPressed: () async {
+                final text = await recognize(c, whole: true);
+                if (text != null && c.mounted)
+                  u(() {
+                    leaflet.text = text;
+                    summary = '';
+                  });
+              },
+              icon: const Icon(Icons.document_scanner_outlined),
+              label: const Text('Prospektüsü tara')),
+          TextField(
+              controller: leaflet,
+              onChanged: (_) => u(() => summary = ''),
+              maxLines: 5,
+              decoration: const InputDecoration(
+                  hintText: 'Metin yapıştır veya kamerayla tara')),
+          Wrap(children: [
+            TextButton.icon(
+                onPressed: () => speak(leaflet.text),
+                icon: const Icon(Icons.volume_up_outlined),
+                label: const Text('Orijinali dinle')),
+            TextButton(onPressed: () => tts.stop(), child: const Text('Durdur'))
+          ]),
+          if (own?['ai'] == true)
+            FilledButton(
+                onPressed: waiting ? null : summarize,
+                child:
+                    Text(waiting ? 'Metin işleniyor…' : 'Groq ile sadeleştir'))
+          else
+            note('Sadeleştirme için sunucuda Groq anahtarı gerekiyor.'),
+          if (summary.isNotEmpty) ...[
+            gap,
+            bold('Yapay zekâ çıktısı'),
+            Text(summary),
+            TextButton(
+                onPressed: () => speak(summary),
+                child: const Text('Özeti dinle'))
+          ],
+          gap,
+          note(
+              'Özet hata içerebilir. Kullanım kararları için orijinal talimatı, hekimini ve eczacını esas al. Bu ekran hiçbir planı değiştirmez.')
+        ]
       ]);
     });
     await tts.stop();

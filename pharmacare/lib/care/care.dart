@@ -1,3 +1,4 @@
+import 'login_memory.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -21,6 +22,9 @@ import '../presentation/providers/auth_provider.dart';
 import 'domain.dart';
 import 'start.dart';
 import 'alerts.dart';
+import 'offline.dart';
+import '../core/constants/app_constants.dart';
+part 'extras.dart';
 part 'cabinet.dart';
 part 'journal.dart';
 part 'people.dart';
@@ -87,28 +91,68 @@ Widget field(TextEditingController ctrl, String title,
             keyboardType: number ? TextInputType.number : null,
             decoration: InputDecoration(
                 labelText: title, hintText: hint, suffixIcon: suffix)));
-Widget tile(BuildContext c, IconData i) => Container(
+const _indigo = Color(0xff7764f5);
+const _sky = Color(0xff3296ec);
+const _jade = Color(0xff11b797);
+const _rose = Color(0xffef6189);
+const _amber = Color(0xfff59943);
+const _iris = Color(0xffac66ee);
+
+Color _formTint(String? form) => switch (form) {
+      'Tablet' => _indigo,
+      'Kapsül' => _rose,
+      'Şurup' => _amber,
+      'Sprey' || 'Damla' => _sky,
+      'Merhem' || 'Krem' || 'Jel' => _jade,
+      _ => _iris,
+    };
+
+Widget tile(BuildContext c, IconData i, [Color tint = _indigo]) {
+  final dark = Theme.of(c).brightness == Brightness.dark;
+  return Container(
     width: 46,
     height: 46,
     decoration: BoxDecoration(
-        color: Theme.of(c).colorScheme.primaryContainer,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tint.withAlpha(85), tint.withAlpha(22)],
+        ),
         borderRadius: BorderRadius.circular(16)),
-    child: Icon(i, color: Theme.of(c).colorScheme.primary));
-Widget panel(Widget w, {double padding = 16, Color? color}) => Builder(
-    builder: (c) => Container(
-        width: double.infinity,
-        padding: EdgeInsets.all(padding),
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-            color: color ?? Theme.of(c).colorScheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: const [
-              BoxShadow(
-                  color: Color(0x07013031),
-                  blurRadius: 15,
-                  offset: Offset(0, 5))
-            ]),
-        child: w));
+    child: Icon(i,
+        color: Color.lerp(
+            tint, dark ? Colors.white : Colors.black, dark ? .56 : .36)),
+  );
+}
+
+Widget panel(Color tint, Widget w, {double padding = 16, Color? color}) =>
+    Builder(
+        builder: (c) => Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(padding),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: const [0, .55, 1],
+                  colors: [
+                    Color.alphaBlend(tint.withAlpha(41),
+                        color ?? Theme.of(c).colorScheme.surface),
+                    color ?? Theme.of(c).colorScheme.surface,
+                    Color.alphaBlend(tint.withAlpha(11),
+                        color ?? Theme.of(c).colorScheme.surface),
+                  ],
+                ),
+                border: Border.all(color: tint.withAlpha(47)),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: const [
+                  BoxShadow(
+                      color: Color(0x07013031),
+                      blurRadius: 15,
+                      offset: Offset(0, 5))
+                ]),
+            child: w));
 Future<T?> sheet<T>(BuildContext context, String title,
         Widget Function(BuildContext, StateSetter) body) =>
     showModalBottomSheet<T>(
@@ -130,16 +174,17 @@ Future<T?> sheet<T>(BuildContext context, String title,
                     mainAxisSize: MainAxisSize.min,
                     children: [bold(title, 23), gap, body(c, update)]))));
 Future<bool> confirm(BuildContext c, String title, String info,
-        {String label = 'Onayla'}) async =>
+        {String? label}) async =>
     await showDialog<bool>(
         context: c,
         builder: (c) =>
             AlertDialog(title: Text(title), content: Text(info), actions: [
               TextButton(
                   onPressed: () => Navigator.pop(c, false),
-                  child: const Text('Vazgeç')),
+                  child: Text(lang('Vazgeç', 'Cancel'))),
               FilledButton(
-                  onPressed: () => Navigator.pop(c, true), child: Text(label))
+                  onPressed: () => Navigator.pop(c, true),
+                  child: Text(label ?? lang("Onayla", "Confirm")))
             ])) ??
     false;
 
@@ -150,6 +195,9 @@ class CareHome extends StatefulWidget {
 }
 
 class _Care extends State<CareHome> with WidgetsBindingObserver {
+  bool offline = false;
+  int waitingCount = 0;
+  int? reportMedicine;
   final api = ApiService().dio;
   int index = 0, profile = 0, link = 0, serial = 0;
   DateTime now = DateTime.now(),
@@ -168,7 +216,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
   ColorScheme get colors => Theme.of(context).colorScheme;
   List<RowData> get links => rows(own?['links']);
   Map<int, String> get people => {
-        0: 'Kendim',
+        0: lang('Kendim', 'Me'),
         for (final p in rows(own?['members']))
           p['id'] as int: p['name'] as String
       };
@@ -208,13 +256,44 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
         focus = midnight(n);
         refresh();
       }
-      if(index==0||n.minute!=now.minute){edit(()=>now=n);}else{now=n;}
-      if (++poll % 45 == 0 &&
-          links.any((l) => l['approved'] == true || l['ownerId'] == uid) &&
+      if (index == 0 || n.minute != now.minute) {
+        edit(() => now = n);
+      } else {
+        now = n;
+      }
+      if (!busy &&
+          ++poll % 45 == 0 &&
+          (offline ||
+              waitingCount > 0 ||
+              links.any((l) => l['approved'] == true || l['ownerId'] == uid)) &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)
         refresh();
     });
-    refresh();
+    restoreThenRefresh();
+  }
+
+  Future<void> restoreThenRefresh() async {
+    try {
+      final saved = await lastPlan(uid);
+      if (saved != null && mounted && serial == 0) await useCache(saved);
+    } catch (_) {}
+    if (mounted) await refresh();
+  }
+
+  Future<void> useCache(RowData data) async {
+    final changes = await pending(uid);
+    overlayEvents(data, changes);
+    if (!mounted) return;
+    edit(() {
+      own = data;
+      remote = null;
+      link = 0;
+      if (!people.containsKey(profile)) profile = 0;
+      waitingCount = changes.length;
+      offline = true;
+      loading = false;
+      error = null;
+    });
   }
 
   @override
@@ -223,7 +302,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
     timer?.cancel();
     revisions.removeListener(refresh);
     WidgetsBinding.instance.removeObserver(this);
-    tts.stop().catchError((_)=>null);
+    tts.stop().catchError((_) => null);
     super.dispose();
   }
 
@@ -236,10 +315,77 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
     }
   }
 
+  bool _leaving = false;
+  Future<void> signOut() async {
+    if (_leaving || !mounted) return;
+    if (busy) {
+      say(lang('İşlemin bitmesini bekle.',
+          'Wait for the current action to finish.'));
+      return;
+    }
+    _leaving = true;
+    try {
+      final auth = context.read<AuthProvider>();
+      if (await confirmSignOut(context, auth.user?.email ?? '',
+              waiting: waitingCount) &&
+          mounted &&
+          auth.user?.id == uid) {
+        serial++;
+        await auth.logout();
+      }
+    } finally {
+      _leaving = false;
+    }
+  }
+
   Future<void> refresh() async {
+    if (!mounted) return;
     final n = ++serial;
     try {
-      final data = (await api.get('/care/state')).data as RowData;
+      final token = prefs.getString(AppConstants.tokenKey) ?? '';
+      try {
+        final rejected = await flushEvents(uid, api, token);
+        if (rejected > 0)
+          say('Bazı kayıtlar sunucudaki planla çakıştı. Geçmişi kontrol et.');
+      } on DioException {
+        rethrow;
+      } catch (_) {
+        say('Çevrimdışı depolama açılamadı.');
+      }
+      if (n != serial || !mounted) return;
+      final data = (await api.get('/care/state',
+              options: Options(receiveTimeout: const Duration(seconds: 7))))
+          .data as RowData;
+      if (n != serial || !mounted) return;
+      offline = false;
+      try {
+        for (final m in rows(data['meds'])) {
+          final k = 'pc.capacity.$uid.${m["id"]}';
+          final n = m['stockCount'] as int;
+          final photoKey = 'pc.photo.$uid.${m["id"]}';
+          if (!prefs.containsKey(photoKey)) {
+            final root = await getApplicationSupportDirectory();
+            final dir = Directory('${root.path}/care/$uid/med-${m["id"]}');
+            if (await dir.exists()) {
+              final photos = dir
+                  .listSync()
+                  .whereType<File>()
+                  .where((f) => f.path.split('/').last.startsWith('Kutu-'))
+                  .toList()
+                ..sort((a, b) => b.path.compareTo(a.path));
+              if (photos.isNotEmpty)
+                await prefs.setString(photoKey, photos.first.path);
+            }
+          }
+          if (n > (prefs.getInt(k) ?? 0)) await prefs.setInt(k, n);
+        }
+        await cachePlan(uid, data);
+        final changes = await pending(uid);
+        waitingCount = changes.length;
+        overlayEvents(data, changes);
+      } catch (_) {
+        say('Bu cihazda çevrimdışı kayıt kullanılamıyor.');
+      }
       if (n != serial || !mounted) return;
       own = data;
       if (!people.containsKey(profile)) profile = 0;
@@ -260,6 +406,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
         loading = false;
         error = null;
       });
+      await updateWidget();
       await prefs.reload();
       if (prefs.getBool('missedAction_$uid') == true) {
         say('Bir bildirim işlemi doğrulanamadı. Zaman çizelgesini kontrol et.');
@@ -270,15 +417,29 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
         final end = await syncAlerts(uid, rows(own?['meds']), people);
         edit(() => warning = end == null
             ? null
-            : 'Bildirim kuyruğu dolu. ${dateText(end)} öncesinde uygulamayı yeniden aç.');
+            : 'Sonraki hatırlatmaları planlamak için ${dateText(end)} öncesinde uygulamayı yeniden aç.');
       } catch (_) {
         edit(() => warning =
             'Bildirimler planlanamadı. Profildeki izinleri kontrol et.');
       }
     } catch (e) {
+      if (n == serial && mounted && disconnected(e) && link == 0) {
+        try {
+          final saved = await lastPlan(uid);
+          if (saved != null && mounted && n == serial) {
+            await useCache(saved);
+            await updateWidget();
+            try {
+              await syncAlerts(uid, rows(own?['meds']), people);
+            } catch (_) {}
+            return;
+          }
+        } catch (_) {}
+      }
       if (n == serial)
         edit(() {
           remote = null;
+          if (e is DioException && e.response?.statusCode == 401) own = null;
           loading = false;
           error = problem(e);
         });
@@ -330,7 +491,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                     }),
               ListTile(
                   leading: const Icon(Icons.group_add_outlined),
-                  title: const Text('Aile ve paylaşım'),
+                  title: Text(lang('Aile ve paylaşım', 'Family and sharing')),
                   onTap: () {
                     Navigator.pop(c);
                     edit(() => index = 3);
@@ -340,6 +501,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
 
   void changeProfile(int p, int id) {
     edit(() {
+      reportMedicine = null;
       profile = p;
       link = id;
       remote = null;
@@ -357,26 +519,48 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
     if (status == 'snoozed') {
       minutes = await sheet<int>(
           context,
-          'Ne kadar erteleyelim?',
+          lang('Ne kadar erteleyelim?', 'Snooze for how long?'),
           (c, u) => Column(children: [
                 for (final n in [5, 10, 15, 30])
                   ListTile(
-                      title: Text('$n dakika'),
+                      title: Text(lang('$n dakika', '$n minutes')),
                       leading: const Icon(Icons.snooze),
                       onTap: () => Navigator.pop(c, n))
               ]));
       if (minutes == null) return;
     } else if (!await confirm(
         context,
-        status == 'taken' ? 'Aldım olarak kaydet?' : 'Atlandı olarak kaydet?',
-        "${d.med['name']} · ${clock(d.at)}\n${status == 'taken' ? 'Stoktan ${d.r['dosageAmount']} birim düşülecek.' : 'Stok değişmeyecek.'}"))
+        status == 'taken'
+            ? lang('Aldım olarak kaydet?', 'Mark as taken?')
+            : lang('Atlandı olarak kaydet?', 'Mark as skipped?'),
+        "${d.med['name']} · ${clock(d.at)}\n${status == 'taken' ? 'Stoktan ${d.r['dosageAmount']} ${unit(d.med)} düşülecek.' : lang('Stok değişmeyecek.', 'Stock will not change.')}"))
       return;
+    if (!mounted || link != 0) return;
     await run(() async {
-      final r = await api.post("/care/dose/${d.r['id']}",
-          data: {'day': day(d.at), 'status': status, 'minutes': minutes});
-      say(r.data['duplicate'] == true
-          ? 'Bu doz daha önce kaydedilmiş.'
-          : 'Kayıt güncellendi.');
+      try {
+        if (offline)
+          throw DioException(
+              requestOptions: RequestOptions(path: 'offline'),
+              type: DioExceptionType.connectionError);
+        final r = await api.post("/care/dose/${d.r['id']}",
+            data: {'day': day(d.at), 'status': status, 'minutes': minutes});
+        say(r.data['duplicate'] == true
+            ? lang('Bu doz daha önce kaydedilmiş.', 'Already recorded.')
+            : lang('Kayıt güncellendi.', 'Record updated.'));
+      } catch (e) {
+        if (!disconnected(e)) rethrow;
+        await rememberDose(uid, d.r['id'], day(d.at), status, minutes);
+        final saved = await lastPlan(uid);
+        if (saved != null) {
+          await useCache(saved);
+          try {
+            await syncAlerts(uid, rows(own?['meds']), people);
+          } catch (_) {}
+        }
+        say(status == 'snoozed'
+            ? 'Bu cihazda ertelendi.'
+            : 'Telefona kaydedildi. Sunucuya bağlanınca gönderilecek.');
+      }
     });
   }
 
@@ -436,16 +620,28 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
         .where((d) => !d.done && !d.next.isBefore(now))
         .firstOrNull;
     final left = next?.next.difference(now);
+    final nextLabel = next == null || day(next.next) == day(now)
+        ? lang('Sırada', 'Next')
+        : day(next.next) == day(shift(now, 1))
+            ? lang('Yarın', 'Tomorrow')
+            : dateText(next.next);
     final label = left == null
-        ? 'Yaklaşan plan yok'
+        ? lang('Yaklaşan plan yok', 'No upcoming reminders')
         : left.inDays >= 1
             ? '${left.inDays} gün ${left.inHours % 24} sa sonra'
-            : '${two(left.inHours)}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)} kaldı';
+            : '${two(left.inHours)}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)} ${lang('kaldı', 'left')}';
     return Container(
         decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(29),
             gradient: const LinearGradient(
-                colors: [Color(0xff093c47), Color(0xff007568)],
+                begin: Alignment.topLeft,
+                colors: [
+                  Color(0xff362675),
+                  Color(0xff5544b8),
+                  Color(0xff2058aa),
+                  Color(0xff00687c),
+                ],
+                stops: [0, .38, .74, 1],
                 end: Alignment.bottomRight)),
         padding: const EdgeInsets.all(20),
         child:
@@ -464,7 +660,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                               value: v,
                               strokeCap: StrokeCap.round,
                               strokeWidth: 8,
-                              color: mint,
+                              color: const Color(0xff97f6e5),
                               backgroundColor: Colors.white24))),
                   Padding(
                       padding: const EdgeInsets.all(9),
@@ -477,35 +673,42 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  bold('Bugün', 16, mint),
+                  bold(
+                      today.isEmpty
+                          ? lang('Bugün', 'Today')
+                          : '${lang('Bugün', 'Today')}  •  %${(100 * taken / today.length).round()}',
+                      16,
+                      const Color(0xffd5fffa)),
                   space(5),
                   bold(
                       today.isEmpty
-                          ? 'Planın boş'
+                          ? lang('Planın boş', 'No doses today')
                           : taken == today.length
-                              ? 'Tümü alındı'
-                              : '$taken doz alındı',
+                              ? lang('Tümü alındı', 'All taken')
+                              : lang('$taken doz alındı', '$taken taken'),
                       22,
                       Colors.white),
                   space(3),
                   Text(
                       today.isEmpty
-                          ? 'Yeni bir plan ekle.'
-                          : '${today.where((d) => !d.done).length} bekliyor · ${today.where((d) => d.state == 'skipped').length} atlandı',
+                          ? lang('Yeni bir plan ekle.', 'Add a schedule.')
+                          : '${today.where((d) => !d.done).length} ${lang('bekliyor', 'pending')} · ${today.where((d) => d.state == 'skipped').length} ${lang('atlandı', 'skipped')}',
                       style: const TextStyle(color: Colors.white, fontSize: 14))
                 ]))
           ]),
           const Divider(color: Colors.white24, height: 34),
           Row(children: [
-            const Icon(Icons.schedule_rounded, color: mint),
+            const Icon(Icons.schedule_rounded, color: Color(0xff97f6e5)),
             space(10),
             Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                   if (next != null)
-                    bold("Sırada · ${next.med['name']} • ${clock(next.next)}",
-                        17, Colors.white),
+                    bold(
+                        "$nextLabel · ${displayName(next.med['name'])} • ${clock(next.next).replaceAll(':', '.')}",
+                        17,
+                        Colors.white),
                   Text(label,
                       style: const TextStyle(fontSize: 15, color: Colors.white))
                 ]))
@@ -516,80 +719,127 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
   Widget doseCard(Dose d) {
     final done = d.done;
     final text = switch (d.state) {
-      'taken' => 'Alındı',
-      'skipped' => 'Atlandı',
+      'taken' => lang('Alındı', 'Taken'),
+      'skipped' => lang('Atlandı', 'Skipped'),
       'snoozed' => 'Ertelendi • ${clock(d.next)}',
-      _ => d.next.isBefore(now) ? 'Yanıt bekleniyor' : 'Planlandı'
+      _ => d.next.isBefore(now)
+          ? lang('Yanıt bekleniyor', 'Awaiting response')
+          : lang('Planlandı', 'Scheduled')
+    };
+    final tint = switch (d.state) {
+      'taken' => _jade,
+      'skipped' => _rose,
+      'snoozed' => _amber,
+      _ => d.next.isBefore(now) ? _amber : _sky,
     };
     return panel(
+        tint,
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        tile(context, symbol(d.med['form'])),
-        space(12),
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          bold(d.med['name'], 18),
-          note(
-              "${d.med['form']} · ${d.log?['amount'] ?? d.r['dosageAmount']} birim ${d.med['dosage']}")
-        ])),
-        bold(clock(d.at), 17, colors.primary)
-      ]),
-      gap,
-      Row(children: [
-        Icon(done ? Icons.check_circle_outline : Icons.access_time,
-            size: 18, color: colors.primary),
-        space(6),
-        Expanded(child: Text(text)),
-        if (link == 0 && d.r['isActive'] == true)
-          IconButton(
-              tooltip: 'Planı durdur',
-              onPressed: () async {
-                if (await confirm(context, 'Planı durdur?',
-                    'Bu saatin gelecek bildirimleri iptal edilir. Geçmiş kayıtların korunur.'))
-                  await run(() => api.post("/care/stop/${d.r['id']}"));
-              },
-              icon: const Icon(Icons.more_horiz))
-      ]),
-      if (!done &&
-          link == 0 &&
-          day(d.at) == day(now) &&
-          d.r['isActive'] == true)
-        Wrap(spacing: 5, runSpacing: 6, children: [
-          FilledButton(
-              onPressed: () => action(d, 'taken'), child: const Text('Aldım')),
-          OutlinedButton(
-              onPressed: () => action(d, 'snoozed'),
-              child: const Text('Ertele')),
-          TextButton(
-              onPressed: () => action(d, 'skipped'),
-              child: const Text('Atladım'))
-        ])
-    ]));
+          Row(children: [
+            tile(context, symbol(d.med['form']), _formTint(d.med['form'])),
+            space(12),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  bold(displayName(d.med['name']), 18),
+                  note(
+                      "${d.med['form']} · ${d.log?['amount'] ?? d.r['dosageAmount']} ${unit(d.med)} • ${d.med['dosage']}")
+                ])),
+            bold(clock(d.at), 17, colors.primary)
+          ]),
+          gap,
+          Row(children: [
+            Icon(done ? Icons.check_circle_outline : Icons.access_time,
+                size: 18, color: colors.primary),
+            space(6),
+            Expanded(
+                child: Text(d.log?["pendingSync"] == true
+                    ? "$text • ${lang('Yerel', 'Local')}"
+                    : text)),
+            if (link == 0 && d.r['isActive'] == true)
+              IconButton(
+                  tooltip: 'Planı durdur',
+                  onPressed: () async {
+                    if (await confirm(context, 'Planı durdur?',
+                        'Bu saatin gelecek bildirimleri iptal edilir. Geçmiş kayıtların korunur.'))
+                      await run(() => api.post("/care/stop/${d.r['id']}"));
+                  },
+                  icon: const Icon(Icons.more_horiz))
+          ]),
+          if (!done &&
+              link == 0 &&
+              day(d.at) == day(now) &&
+              d.r['isActive'] == true)
+            LayoutBuilder(builder: (c, b) {
+              final w = (simple ||
+                      b.maxWidth < 285 ||
+                      MediaQuery.textScalerOf(c).scale(14) > 16)
+                  ? b.maxWidth
+                  : (b.maxWidth - 14) / 3;
+              return Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final entry in {
+                  'taken': lang('Aldım', 'Taken'),
+                  'snoozed': lang('Ertele', 'Snooze'),
+                  'skipped': lang('Atladım', 'Skipped')
+                }.entries)
+                  SizedBox(
+                      width: w,
+                      child: FilledButton(
+                          style: FilledButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              backgroundColor: entry.key == 'taken'
+                                  ? const Color(0xff007361)
+                                  : entry.key == 'snoozed'
+                                      ? const Color(0xff774b16)
+                                      : const Color(0xff963453),
+                              foregroundColor: Colors.white),
+                          onPressed: busy ? null : () => action(d, entry.key),
+                          child: Text(entry.value)))
+              ]);
+            })
+        ]));
   }
 
   List<Widget> dashboard() {
     final list = timeline(meds, focus, focus);
+    final lateList = list
+        .where((d) => day(focus) == day(now) && !d.done && d.next.isBefore(now))
+        .toList();
+    list.removeWhere(lateList.contains);
     final low =
         meds.where((m) => m['stockCount'] <= m['stockThreshold']).toList();
     return [
       hero(),
+      gap,
+      panel(
+          _iris,
+          ListTile(
+              onTap: assistant,
+              leading: tile(context, Icons.auto_awesome, _iris),
+              title: bold(lang('PharmaCare Asistan', 'PharmaCare Assistant')),
+              subtitle: note(lang('Kutuyu tara, dinle veya plan oluştur',
+                  'Scan, listen or make a plan')),
+              trailing: const Icon(Icons.arrow_forward_rounded)),
+          padding: 0),
       if (link == 0) ...[
         gap,
         Wrap(spacing: 10, runSpacing: 6, children: [
           FilledButton.icon(
               onPressed: () => medicine(),
               icon: const Icon(Icons.add),
-              label: const Text('İlaç ekle')),
+              label: Text(lang('İlaç ekle', 'Add medicine'))),
           OutlinedButton.icon(
               onPressed: () => plan(),
               icon: const Icon(Icons.alarm_add),
-              label: const Text('Plan ekle'))
+              label: Text(lang('Plan ekle', 'Add plan')))
         ])
       ],
       if (low.isNotEmpty) ...[
         gap,
         panel(
+            _indigo,
             ListTile(
                 leading: const Icon(Icons.inventory_2_outlined),
                 title: bold('Kritik stok • ${low.length}'),
@@ -618,18 +868,33 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
             icon: const Icon(Icons.chevron_right))
       ]),
       week(),
-      section(day(now) == day(focus) ? 'Bugünün akışı' : 'Günlük plan', 'Bugün',
-          () => edit(() => focus = midnight(now))),
-      if (list.isEmpty)
-        panel(Column(children: [
-          tile(context, Icons.event_available_outlined),
-          gap,
-          bold('Bu gün için plan yok'),
-          if (link == 0)
-            TextButton(
-                onPressed: () => plan(),
-                child: const Text('Hatırlatıcı oluştur'))
-        ])),
+      if (lateList.isNotEmpty) ...[
+        section(lang(
+            'Gecikenler • ${lateList.length}', 'Overdue • ${lateList.length}')),
+        note(lang('Zamanı geçmiş ve yanıt verilmemiş kayıtlar.',
+            'Past reminders with no recorded response.')),
+        gap,
+        ...lateList.map(doseCard)
+      ],
+      if (list.isNotEmpty || lateList.isEmpty)
+        section(
+            day(now) == day(focus)
+                ? lang('Bugünün akışı', 'Today’s timeline')
+                : lang('Günlük plan', 'Daily plan'),
+            lang('Bugün', 'Today'),
+            () => edit(() => focus = midnight(now))),
+      if (list.isEmpty && lateList.isEmpty)
+        panel(
+            _indigo,
+            Column(children: [
+              tile(context, Icons.event_available_outlined),
+              gap,
+              bold(lang('Bu gün için plan yok', 'No schedule for this day')),
+              if (link == 0)
+                TextButton(
+                    onPressed: () => plan(),
+                    child: Text(lang('Hatırlatıcı oluştur', 'Create reminder')))
+            ])),
       ...list.map(doseCard)
     ];
   }
@@ -642,13 +907,19 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final titles = [
-      'Bugün',
-      'İlaç dolabım',
-      'Raporlar',
-      'Aile ve bakım',
-      'Profil'
+      lang('Bugün', 'Today'),
+      lang('İlaç dolabım', 'Medicine cabinet'),
+      lang('Raporlar', 'Reports'),
+      lang('Aile ve bakım', 'Family & care'),
+      lang('Profil', 'Profile')
     ];
-    final labels = ['Bugün', 'Dolap', 'Rapor', 'Aile', 'Profil'];
+    final labels = [
+      lang('Bugün', 'Today'),
+      lang('Dolap', 'Cabinet'),
+      lang('Rapor', 'Report'),
+      lang('Aile', 'Family'),
+      lang('Profil', 'Profile')
+    ];
     final icons = [
       Icons.home_rounded,
       Icons.medical_services_outlined,
@@ -659,6 +930,8 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
     return Scaffold(
         bottomNavigationBar: NavigationBar(
             selectedIndex: index,
+            indicatorColor:
+                const [_indigo, _sky, _iris, _rose, _jade][index].withAlpha(68),
             labelBehavior: simple
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
@@ -687,7 +960,8 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                                             CrossAxisAlignment.start,
                                         children: [
                                           note(index == 0
-                                              ? 'Merhaba, $person'
+                                              ? lang('Merhaba, $person',
+                                                  'Hello, $person')
                                               : titles[index]),
                                           Row(children: [
                                             Flexible(
@@ -695,18 +969,20 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                                                     index == 0 &&
                                                             profile == 0 &&
                                                             link == 0
-                                                        ? 'Kendi planım'
+                                                        ? lang('Kendi planım',
+                                                            'My plan')
                                                         : person,
                                                     19)),
                                             const Icon(Icons.expand_more)
                                           ])
                                         ]))),
                             IconButton(
-                                tooltip: 'İlaç rehberi',
-                                onPressed: guide,
+                                tooltip: lang('PharmaCare Asistan',
+                                    'PharmaCare Assistant'),
+                                onPressed: assistant,
                                 icon: const Icon(Icons.auto_stories_outlined)),
                             IconButton(
-                                tooltip: 'Yenile',
+                                tooltip: lang('Yenile', 'Refresh'),
                                 onPressed: refresh,
                                 icon: const Icon(Icons.refresh_rounded))
                           ])),
@@ -724,36 +1000,61 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                                           16, 4, 16, 34),
                                       children: [
                                         if (error != null)
-                                          panel(Column(children: [
-                                            Text(error!),
-                                            TextButton(
-                                                onPressed: refresh,
-                                                child:
-                                                    const Text('Yeniden dene')),
-                                            TextButton(
-                                                onPressed: () => context
-                                                    .read<AuthProvider>()
-                                                    .logout(),
-                                                child:
-                                                    const Text('Oturumu kapat'))
-                                          ])),
+                                          panel(
+                                              _indigo,
+                                              Column(children: [
+                                                Text(error!),
+                                                TextButton(
+                                                    onPressed: refresh,
+                                                    child: Text(lang(
+                                                        'Yeniden dene',
+                                                        'Retry'))),
+                                                TextButton(
+                                                    onPressed: signOut,
+                                                    child: Text(lang(
+                                                        'Oturumu kapat',
+                                                        'Sign out')))
+                                              ])),
+                                        if (offline || waitingCount > 0)
+                                          panel(
+                                              _amber,
+                                              ListTile(
+                                                  leading: Icon(offline
+                                                      ? Icons.cloud_off
+                                                      : Icons.cloud_sync),
+                                                  title: Text(offline
+                                                      ? lang(
+                                                          'Çevrimdışı • Son kayıtlı plan',
+                                                          'Offline • Last saved plan')
+                                                      : lang('Yerel kayıtlar',
+                                                          'Local entries')),
+                                                  subtitle: Text(lang(
+                                                      'Bekleyen işlem: $waitingCount. Plan değişiklikleri için bağlantı gerekir.',
+                                                      'Pending: $waitingCount. Connect to edit schedules.')),
+                                                  trailing: IconButton(
+                                                      icon: const Icon(
+                                                          Icons.sync),
+                                                      onPressed: refresh)),
+                                              padding: 0),
                                         if (loading && error == null)
                                           const Center(
                                               child:
                                                   CircularProgressIndicator()),
                                         if (link != 0)
                                           panel(
+                                              _indigo,
                                               ListTile(
                                                   title: const Text(
                                                       'Salt okunur paylaşım'),
                                                   trailing: TextButton(
                                                       onPressed: () =>
                                                           changeProfile(0, 0),
-                                                      child: const Text(
-                                                          'Geri dön'))),
+                                                      child: Text(lang(
+                                                          'Geri dön',
+                                                          'Back')))),
                                               padding: 0),
                                         if (warning != null && index == 4)
-                                          panel(Text(warning!)),
+                                          panel(_amber, Text(warning!)),
                                         if (own != null &&
                                             (link == 0 ||
                                                 remote != null ||

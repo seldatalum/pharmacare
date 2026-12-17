@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart';
+import '../../../care/login_memory.dart';
+import '../../../care/start.dart' show lang;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -19,6 +22,40 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _obscurePassword = true;
+  bool _remember = false, _ready = false, _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSaved();
+  }
+
+  Future<void> _loadSaved() async {
+    String? email;
+    try {
+      email = await LoginMemory.read();
+    } catch (_) {}
+    if (!mounted) return;
+    if (email != null && email.isNotEmpty && _emailCtrl.text.isEmpty) {
+      _emailCtrl.text = email;
+      _remember = true;
+    }
+    setState(() => _ready = true);
+  }
+
+  Future<void> _toggle(bool? value) async {
+    setState(() => _remember = value == true);
+    if (!_remember) {
+      try {
+        await LoginMemory.save(null);
+      } catch (_) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(lang('Kayıtlı e-posta silinemedi.',
+                  'Saved email could not be removed.'))));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -28,11 +65,27 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_ready || _submitting || !_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
-    final success =
-        await auth.login(_emailCtrl.text.trim(), _passwordCtrl.text);
-    if (success && mounted) context.go(AppConstants.dashboardRoute);
+    if (auth.isLoading) return;
+    final email = _emailCtrl.text.trim();
+    final remember = _remember;
+    setState(() => _submitting = true);
+    final success = await auth.login(email, _passwordCtrl.text);
+    if (success) {
+      TextInput.finishAutofillContext(shouldSave: true);
+      if (mounted) context.go(AppConstants.dashboardRoute);
+      try {
+        await LoginMemory.save(remember ? email : null);
+      } catch (_) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(lang('E-posta tercihi kaydedilemedi.',
+                  'Could not save email preference.'))));
+      }
+    } else if (mounted) {
+      setState(() => _submitting = false);
+    }
   }
 
   // ✅ 3. ADIM: Yeni şifre belirleme dialog'u — userEmail parametreli
@@ -182,8 +235,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     } else {
                       ScaffoldMessenger.of(this.context).showSnackBar(
                         const SnackBar(
-                          content:
-                              Text('Kodu ve yeni şifreyi kontrol edin. Kod 10 dakika geçerlidir.'),
+                          content: Text(
+                              'Kodu ve yeni şifreyi kontrol edin. Kod 10 dakika geçerlidir.'),
                           backgroundColor: AppTheme.danger,
                           behavior: SnackBarBehavior.floating,
                         ),
@@ -377,12 +430,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 if (!mounted) return;
 
                 if (response.statusCode == 200) {
-                  
-
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(
-                          'Adres kayıtlıysa doğrulama kodu gönderildi.'),
+                      content:
+                          Text('Adres kayıtlıysa doğrulama kodu gönderildi.'),
                       backgroundColor: Colors.green,
                       behavior: SnackBarBehavior.floating,
                     ),
@@ -395,8 +446,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content:
-                          Text('E-posta servisi yapılandırılmamış veya kullanılamıyor.'),
+                      content: Text(
+                          'E-posta servisi yapılandırılmamış veya kullanılamıyor.'),
                       backgroundColor: AppTheme.danger,
                       behavior: SnackBarBehavior.floating,
                     ),
@@ -406,8 +457,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content:
-                        Text('Bağlantı hatası: API sunucusu açık mı?'),
+                    content: Text('Bağlantı hatası: API sunucusu açık mı?'),
                     backgroundColor: AppTheme.danger,
                     behavior: SnackBarBehavior.floating,
                   ),
@@ -427,133 +477,161 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 48),
-                Center(
-                  child: Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
-                        borderRadius: BorderRadius.circular(20)),
-                    child: const Icon(Icons.medication,
-                        color: Colors.white, size: 44),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                const Text('Tekrar hoş geldin',
-                    style:
-                        TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text('PharmaCare hesabınıza giriş yapın',
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16)),
-                const SizedBox(height: 40),
-                TextFormField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.text,
-                  decoration: const InputDecoration(
-                      labelText: 'E-posta',
-                      hintText: 'ornek@example.com',
-                      prefixIcon: Icon(Icons.person_outlined)),
-                  validator: (v) {
-                    if (v == null || v.isEmpty)
-                      return 'E-posta veya telefon numarası gerekli';
-                    final isEmail = v.contains('@');
-                    final isPhone = RegExp(r'^[0-9+]{10,15}$')
-                        .hasMatch(v.replaceAll(' ', ''));
-                    if (!isEmail && !isPhone)
-                      return 'Geçerli e-posta veya telefon girin';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _passwordCtrl,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Şifre',
-                    prefixIcon: const Icon(Icons.lock_outlined),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined),
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
+          child: AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 48),
+                  Center(
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          borderRadius: BorderRadius.circular(20)),
+                      child: const Icon(Icons.medication,
+                          color: Colors.white, size: 44),
                     ),
                   ),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Şifre gerekli';
-                    if (v.length < 6) return 'En az 6 karakter';
-                    return null;
-                  },
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 4.0, bottom: 24.0),
-                    child: TextButton(
-                      onPressed: _showForgotPasswordDialog,
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                      child: Text(
-                        'Şifremi Unuttum?',
-                        style: TextStyle(
-                            color: AppTheme.primary.withOpacity(0.9),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14),
+                  const SizedBox(height: 32),
+                  const Text('Tekrar hoş geldin',
+                      style:
+                          TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Text('PharmaCare hesabınıza giriş yapın',
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 16)),
+                  const SizedBox(height: 40),
+                  TextFormField(
+                    controller: _emailCtrl,
+                    readOnly: _submitting,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: const [
+                      AutofillHints.username,
+                      AutofillHints.email
+                    ],
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                        labelText: 'E-posta',
+                        hintText: 'ornek@example.com',
+                        prefixIcon: Icon(Icons.person_outlined)),
+                    validator: (v) {
+                      final value = v?.trim() ?? '';
+                      if (!value.contains('@') || value.contains(' '))
+                        return lang(
+                            'Geçerli bir e-posta gir.', 'Enter a valid email.');
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _passwordCtrl,
+                    readOnly: _submitting,
+                    autofillHints: const [AutofillHints.password],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _handleLogin(),
+                    obscureText: _obscurePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Şifre',
+                      prefixIcon: const Icon(Icons.lock_outlined),
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined),
+                        onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword),
+                      ),
+                    ),
+                    validator: (v) {
+                      if (v == null || v.isEmpty) return 'Şifre gerekli';
+                      if (v.length < 6) return 'En az 6 karakter';
+                      return null;
+                    },
+                  ),
+                  CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title:
+                          Text(lang('E-postamı hatırla', 'Remember my email')),
+                      subtitle: Text(lang(
+                          'Şifren için cihazının otomatik doldurma özelliğini kullanabilirsin.',
+                          'Use device autofill for your password.')),
+                      value: _remember,
+                      onChanged: _ready && !_submitting ? _toggle : null),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4.0, bottom: 24.0),
+                      child: TextButton(
+                        onPressed: _showForgotPasswordDialog,
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        child: Text(
+                          'Şifremi Unuttum?',
+                          style: TextStyle(
+                              color: AppTheme.primary.withOpacity(0.9),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Consumer<AuthProvider>(
-                  builder: (_, auth, __) {
-                    if (auth.error == null) return const SizedBox();
-                    return Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                          color: AppTheme.danger.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8)),
-                      child: Row(children: [
-                        const Icon(Icons.error_outline,
-                            color: AppTheme.danger, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text(auth.error!,
-                                style:
-                                    const TextStyle(color: AppTheme.danger))),
-                      ]),
-                    );
-                  },
-                ),
-                Consumer<AuthProvider>(
-                  builder: (_, auth, __) => ElevatedButton(
-                    onPressed: auth.isLoading ? null : _handleLogin,
-                    child: auth.isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                                color: Colors.white, strokeWidth: 2))
-                        : const Text('Giriş Yap'),
+                  Consumer<AuthProvider>(
+                    builder: (_, auth, __) {
+                      if (auth.error == null) return const SizedBox();
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                            color: AppTheme.danger.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(8)),
+                        child: Row(children: [
+                          const Icon(Icons.error_outline,
+                              color: AppTheme.danger, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: Text(auth.error!,
+                                  style:
+                                      const TextStyle(color: AppTheme.danger))),
+                        ]),
+                      );
+                    },
                   ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text('Hesabınız yok mu?'),
-                    TextButton(
-                      onPressed: () => context.push(AppConstants.registerRoute),
-                      child: const Text('Kayıt Olun'),
+                  Consumer<AuthProvider>(
+                    builder: (_, auth, __) => ElevatedButton(
+                      onPressed: auth.isLoading || !_ready || _submitting
+                          ? null
+                          : _handleLogin,
+                      child: auth.isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2))
+                          : const Text('Giriş Yap'),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text('Hesabınız yok mu?'),
+                      TextButton(
+                        onPressed: () =>
+                            context.push(AppConstants.registerRoute),
+                        child: const Text('Kayıt Olun'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

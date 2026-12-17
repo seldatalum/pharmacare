@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import '../../care/offline.dart';
 import 'package:dio/dio.dart';
 import '../../care/alerts.dart';
 import 'dart:convert';
@@ -37,7 +39,9 @@ class AuthProvider extends ChangeNotifier {
         _user = User.fromJson(jsonDecode(userJson));
       } catch (_) {}
     }
-    _status = _user?.id==null?AuthStatus.unauthenticated:AuthStatus.authenticated;
+    _status = _user?.id == null
+        ? AuthStatus.unauthenticated
+        : AuthStatus.authenticated;
     notifyListeners();
   }
 
@@ -60,7 +64,9 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString(AppConstants.tokenKey, data['token']);
       await prefs.setString(AppConstants.userKey, jsonEncode(data['user']));
       _user = User.fromJson(data['user']);
-      _status = _user?.id==null?AuthStatus.unauthenticated:AuthStatus.authenticated;
+      _status = _user?.id == null
+          ? AuthStatus.unauthenticated
+          : AuthStatus.authenticated;
       _isLoading = false;
       notifyListeners();
       return true;
@@ -105,7 +111,9 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString(AppConstants.tokenKey, data['token']);
       await prefs.setString(AppConstants.userKey, jsonEncode(data['user']));
       _user = User.fromJson(data['user']);
-      _status = _user?.id==null?AuthStatus.unauthenticated:AuthStatus.authenticated;
+      _status = _user?.id == null
+          ? AuthStatus.unauthenticated
+          : AuthStatus.authenticated;
       _isLoading = false;
       notifyListeners();
       return true;
@@ -131,6 +139,16 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final id = _user?.id;
+    if (id != null) {
+      try {
+        await vault.delete(key: '${scope(id)}snapshot');
+      } catch (_) {}
+      try {
+        await const MethodChannel('pharmacare/widget')
+            .invokeMethod('update', {'visible': false});
+      } catch (_) {}
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(AppConstants.tokenKey);
     await prefs.remove(AppConstants.userKey);

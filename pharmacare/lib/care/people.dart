@@ -23,7 +23,7 @@ extension People on _Care {
     bool changed = false;
     await sheet<void>(
         context,
-        'Profilini düzenle',
+        lang('Profilini düzenle', 'Edit your profile'),
         (c, u) =>
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Center(child: avatar(44)),
@@ -46,17 +46,17 @@ extension People on _Care {
                         say('Fotoğraf açılamadı.');
                       }
                     },
-                    child: const Text('Fotoğraf seç')),
+                    child: Text(lang('Fotoğraf seç', 'Choose photo'))),
                 TextButton(
                     onPressed: () async {
                       await prefs.remove('care.avatar.$uid');
                       if (c.mounted) u(() {});
                       edit(() {});
                     },
-                    child: const Text('Kaldır'))
+                    child: Text(lang('Kaldır', 'Remove')))
               ]),
               gap,
-              field(text, 'Görünen ad'),
+              field(text, lang('Görünen ad', 'Display name')),
               FilledButton(
                   onPressed: () {
                     if (text.text.trim().isNotEmpty) {
@@ -64,7 +64,7 @@ extension People on _Care {
                       Navigator.pop(c);
                     }
                   },
-                  child: const Text('Adı kaydet'))
+                  child: Text(lang('Adı kaydet', 'Save name')))
             ]));
     if (changed && mounted)
       await run(() async {
@@ -78,10 +78,10 @@ extension People on _Care {
         relation = TextEditingController(text: m?['relation']);
     final save = await sheet<bool>(
         context,
-        'Aile profili',
+        lang('Aile profili', 'Family profile'),
         (c, u) =>
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              field(name, 'Ad'),
+              field(name, lang('Ad', 'Name')),
               field(relation, 'Yakınlık'),
               note(
                   'Bu profil kendi hesabında tutulur. Uzaktan erişim ayrı bir davet gerektirir.'),
@@ -90,7 +90,7 @@ extension People on _Care {
                   onPressed: () {
                     if (name.text.trim().isNotEmpty) Navigator.pop(c, true);
                   },
-                  child: const Text('Kaydet'))
+                  child: Text(lang('Kaydet', 'Save')))
             ]));
     if (save != true) return;
     final data = {'name': name.text.trim(), 'relation': relation.text.trim()};
@@ -102,7 +102,7 @@ extension People on _Care {
   Future<void> invite() async {
     if (!await confirm(context, '$person için davet oluştur?',
         'Davet kodu 15 dakika ve tek kullanım için geçerli. Paylaşımdan önce kişinin iznini al. Bağlantıyı ayrıca onaylaman gerekir.',
-        label: 'Kod oluştur')) return;
+        label: lang('Kod oluştur', 'Create code'))) return;
     String? code;
     final ok = await run(() async {
       code = (await api.post('/care/invite', data: {'profile': profile}))
@@ -111,7 +111,7 @@ extension People on _Care {
     if (ok && mounted)
       await sheet<void>(
           context,
-          'Davet kodu',
+          lang('Davet kodu', 'Invite code'),
           (c, u) => Column(children: [
                 SelectableText(code!,
                     style: const TextStyle(
@@ -126,7 +126,7 @@ extension People on _Care {
                       Navigator.pop(c);
                     },
                     icon: const Icon(Icons.copy),
-                    label: const Text('Kopyala'))
+                    label: Text(lang('Kopyala', 'Copy')))
               ]));
   }
 
@@ -142,7 +142,7 @@ extension People on _Care {
               gap,
               FilledButton(
                   onPressed: () => Navigator.pop(c, true),
-                  child: const Text('İstek gönder'))
+                  child: Text(lang('İstek gönder', 'Send request')))
             ]));
     if (ok == true)
       await run(() => api.post('/care/join', data: {'code': code.text.trim()}),
@@ -151,67 +151,72 @@ extension People on _Care {
 
   Widget linkRow(RowData l) {
     final owner = l['ownerId'] == uid, active = l['approved'] == true;
-    final member =
-        l['family']?['name'] ?? (owner ? 'Kendim' : l['owner']['name']);
+    final member = l['family']?['name'] ??
+        (owner ? lang('Kendim', 'Me') : l['owner']['name']);
     final title = owner ? (l['viewer']?['name'] ?? 'Kod oluşturuldu') : member;
     final path = "/care/links/${l['id']}";
     return panel(
+        _rose,
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      bold(title),
-      note(owner
-          ? "$member · ${l['viewer']?['email'] ?? (DateTime.parse(l['expires']).isBefore(now) ? 'Kod süresi doldu' : 'Kod beklemede')}"
-          : "${l['owner']['name']} • ${active ? 'Salt okunur' : 'Onay bekliyor'}"),
-      if (owner && l['viewerId'] != null && !active)
-        FilledButton(
-            onPressed: () async {
-              if (await confirm(context, '$member profilini paylaş?',
-                  "${l['viewer']['email']} bu profilin ilaçlarını, stok durumunu, saatlerini ve tüm doz geçmişini okuyabilecek. Karşı tarafın kimliğini doğrula.",
-                  label: 'Erişime izin ver'))
-                await run(() => api.patch(path, data: {'alerts': false}));
-            },
-            child: const Text('İsteği incele')),
-      if (owner && active)
-        SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Kayıt bildirimleri'),
-            subtitle: note(own?['mail'] == true
-                ? 'Alındı veya atlandı kaydında genel e-posta gönderilir.'
-                : 'E-posta için SMTP kurulumu gerekli.'),
-            value: l['alerts'],
-            onChanged: own?['mail'] != true && !l['alerts']
-                ? null
-                : (v) async {
-                    if (v &&
-                        !await confirm(context, 'E-posta izni ver?',
-                            "${l['viewer']['email']} adresini doğrula. Her yeni kayıtta ilaç adı içermeyen bir bildirim alacak."))
-                      return;
-                    await run(() => api.patch(path, data: {'alerts': v}));
-                  }),
-      Wrap(children: [
-        if (!owner && active)
-          FilledButton(
-              onPressed: () => changeProfile(0, l['id']),
-              child: const Text('Planı gör')),
-        TextButton(
-            onPressed: () async {
-              if (await confirm(context, 'Bağlantı kaldırılsın mı?',
-                  'Sonraki erişimler engellenir.'))
-                await run(() => api.delete(path));
-            },
-            child: Text(active ? 'Paylaşımı sonlandır' : 'İptal et'))
-      ])
-    ]));
+          bold(title),
+          note(owner
+              ? "$member · ${l['viewer']?['email'] ?? (DateTime.parse(l['expires']).isBefore(now) ? 'Kod süresi doldu' : 'Kod beklemede')}"
+              : "${l['owner']['name']} • ${active ? lang('Salt okunur', 'Read only') : lang('Onay bekliyor', 'Awaiting approval')}"),
+          if (owner && l['viewerId'] != null && !active)
+            FilledButton(
+                onPressed: () async {
+                  if (await confirm(context, '$member profilini paylaş?',
+                      "${l['viewer']['email']} bu profilin ilaçlarını, stok durumunu, saatlerini ve tüm doz geçmişini okuyabilecek. Karşı tarafın kimliğini doğrula.",
+                      label: 'Erişime izin ver'))
+                    await run(() => api.patch(path, data: {'alerts': false}));
+                },
+                child: Text(lang('İsteği incele', 'Review request'))),
+          if (owner && active)
+            SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(lang('Kayıt bildirimleri', 'Record notifications')),
+                subtitle: note(own?['mail'] == true
+                    ? 'Alındı veya atlandı kaydında genel e-posta gönderilir.'
+                    : 'E-posta için SMTP kurulumu gerekli.'),
+                value: l['alerts'],
+                onChanged: own?['mail'] != true && !l['alerts']
+                    ? null
+                    : (v) async {
+                        if (v &&
+                            !await confirm(context, 'E-posta izni ver?',
+                                "${l['viewer']['email']} adresini doğrula. Her yeni kayıtta ilaç adı içermeyen bir bildirim alacak."))
+                          return;
+                        await run(() => api.patch(path, data: {'alerts': v}));
+                      }),
+          Wrap(children: [
+            if (!owner && active)
+              FilledButton(
+                  onPressed: () => changeProfile(0, l['id']),
+                  child: Text(lang('Planı gör', 'View schedule'))),
+            TextButton(
+                onPressed: () async {
+                  if (await confirm(context, 'Bağlantı kaldırılsın mı?',
+                      'Sonraki erişimler engellenir.'))
+                    await run(() => api.delete(path));
+                },
+                child: Text(active
+                    ? lang('Paylaşımı sonlandır', 'End sharing')
+                    : 'İptal et'))
+          ])
+        ]));
   }
 
   List<Widget> family() => [
-        section('Profiller', '+ Ekle', () => addPerson()),
+        section(lang('Profiller', 'Profiles'), lang('+ Ekle', '+ Add'),
+            () => addPerson()),
         for (final p in people.entries)
           panel(
+              _rose,
               ListTile(
                   leading: tile(context, Icons.person_outline),
                   title: Text(p.key == 0 ? user : p.value),
                   subtitle: Text(p.key == 0
-                      ? 'Kendim'
+                      ? lang('Kendim', 'Me')
                       : rows(own?['members'])
                           .firstWhere((m) => m['id'] == p.key)['relation']),
                   onTap: () => changeProfile(p.key, 0),
@@ -226,76 +231,140 @@ extension People on _Care {
                                 'İlaç bağlıysa önce ilaçları kaldırman gerekir.'))
                               await run(() => api.delete('/family/${p.key}'));
                           },
-                          itemBuilder: (_) => const [
+                          itemBuilder: (_) => [
                                 PopupMenuItem(
-                                    value: 'edit', child: Text('Düzenle')),
+                                    value: 'edit',
+                                    child: Text(lang('Düzenle', 'Edit'))),
                                 PopupMenuItem(
-                                    value: 'delete', child: Text('Sil'))
+                                    value: 'delete',
+                                    child: Text(lang('Sil', 'Delete')))
                               ])),
               padding: 3),
-        section('Bakım verenler'),
-        panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          note(
-              'Önce üstten paylaşılacak profili seç. Daveti kabul eden hesap, sen onaylayana kadar kayıt göremez.'),
-          gap,
-          if (link == 0)
-            FilledButton.icon(
-                onPressed: invite,
-                icon: const Icon(Icons.person_add_alt_1),
-                label: Text('$person için davet oluştur')),
-          gap,
-          OutlinedButton(onPressed: join, child: const Text('Davet kodu gir'))
-        ])),
+        section(lang('Bakım verenler', 'Caregivers')),
+        panel(
+            _rose,
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              note(
+                  'Önce üstten paylaşılacak profili seç. Daveti kabul eden hesap, sen onaylayana kadar kayıt göremez.'),
+              gap,
+              if (link == 0)
+                FilledButton.icon(
+                    onPressed: invite,
+                    icon: const Icon(Icons.person_add_alt_1),
+                    label: Text('$person için davet oluştur')),
+              gap,
+              OutlinedButton(
+                  onPressed: join,
+                  child: Text(lang('Davet kodu gir', 'Enter invite code')))
+            ])),
         ...links.map(linkRow)
       ];
   List<Widget> profilePage() => [
-        panel(ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: avatar(26),
-            title: bold(user),
-            subtitle: note('Profili düzenle'),
-            onTap: editMe,
-            trailing: const Icon(Icons.edit_outlined))),
-        section('Görünüm'),
-        panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Wrap(spacing: 6, children: [
-            for (int i = 0; i < 3; i++)
-              ChoiceChip(
-                  label: Text(['Sistem', 'Açık', 'Koyu'][i]),
-                  selected: (prefs.getInt('care.theme') ?? 0) == i,
-                  onSelected: (_) async {
-                    await prefs.setInt('care.theme', i);
+        Center(child: GestureDetector(onTap: editMe, child: avatar(49))),
+        gap,
+        panel(
+            _jade,
+            ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: bold(user),
+                subtitle: note(lang('Profili düzenle', 'Edit profile')),
+                onTap: editMe,
+                trailing: const Icon(Icons.edit_outlined))),
+        section(lang('Görünüm', 'Appearance')),
+        panel(
+            _iris,
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 6, children: [
+                for (int i = 0; i < 3; i++)
+                  ChoiceChip(
+                      label: Text([
+                        lang('Sistem', 'System'),
+                        lang('Açık', 'Light'),
+                        lang('Koyu', 'Dark')
+                      ][i]),
+                      selected: (prefs.getInt('care.theme') ?? 0) == i,
+                      onSelected: (_) async {
+                        await prefs.setInt('care.theme', i);
+                        settings.value++;
+                        edit(() {});
+                      })
+              ]),
+              SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(lang('Basit görünüm', 'Simple mode')),
+                  subtitle: note(lang(
+                      'Büyük metin, sade gezinme ve daha az hareket',
+                      'Larger text, simple navigation and less motion')),
+                  value: simple,
+                  onChanged: (v) async {
+                    await prefs.setBool('care.simple', v);
                     settings.value++;
                     edit(() {});
-                  })
-          ]),
-          SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Basit görünüm'),
-              subtitle: note('Büyük metin, sade gezinme ve daha az hareket'),
-              value: simple,
-              onChanged: (v) async {
-                await prefs.setBool('care.simple', v);
-                settings.value++;
-                edit(() {});
-              }),
-          SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Animasyonlar'),
-              value: motion,
-              onChanged: simple
-                  ? null
-                  : (v) async {
-                      await prefs.setBool('care.still', !v);
-                      settings.value++;
-                      edit(() {});
-                    })
-        ])),
-        section('Hatırlatmalar'),
+                  }),
+              SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(lang('Animasyonlar', 'Animations')),
+                  value: motion,
+                  onChanged: simple
+                      ? null
+                      : (v) async {
+                          await prefs.setBool('care.still', !v);
+                          settings.value++;
+                          edit(() {});
+                        })
+            ])),
         panel(
+            _sky,
+            Column(children: [
+              SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Türkçe')),
+                    ButtonSegment(value: true, label: Text('English'))
+                  ],
+                  selected: {
+                    english
+                  },
+                  onSelectionChanged: (v) async {
+                    await prefs.setBool('pc.en', v.first);
+                    settings.value++;
+                    edit(() {});
+                    await refresh();
+                  }),
+              gap,
+              bold(lang('Yazı boyutu', 'Font size')),
+              Slider(
+                  min: 1,
+                  max: 1.5,
+                  divisions: 5,
+                  label:
+                      '%${((prefs.getDouble("pc.scale") ?? 1) * 100).round()}',
+                  value: prefs.getDouble('pc.scale') ?? 1,
+                  onChanged: (v) {
+                    prefs.setDouble('pc.scale', v);
+                    settings.value++;
+                    edit(() {});
+                  }),
+              if (Platform.isIOS)
+                SwitchListTile(
+                    title: Text(lang(
+                        'Ana ekran widget paylaşımı', 'Home screen widget')),
+                    subtitle: note(lang(
+                        'Kişisel planın yalnızca günlük sayılarını paylaşır. Widget eklentisi gerekir.',
+                        'Shares counts only. Requires the widget extension.')),
+                    value: prefs.getBool('widget.$uid') ?? false,
+                    onChanged: (v) async {
+                      await prefs.setBool('widget.$uid', v);
+                      edit(() {});
+                      await updateWidget();
+                    }),
+              note('PharmaCare 2.1.0 • 3')
+            ])),
+        section(lang('Hatırlatmalar', 'Reminders')),
+        panel(
+            _jade,
             Column(children: [
               SwitchListTile(
-                  title: const Text('Yerel bildirimler'),
+                  title: Text(lang('Yerel bildirimler', 'Local notifications')),
                   value: prefs.getBool('all_notifications_enabled') ?? true,
                   onChanged: (v) async {
                     if (v && !await permissions()) {
@@ -306,7 +375,7 @@ extension People on _Care {
                     await refresh();
                   }),
               SwitchListTile(
-                  title: const Text('Bildirim sesi'),
+                  title: Text(lang('Bildirim sesi', 'Notification sound')),
                   value: prefs.getBool('vibration_enabled') ?? true,
                   onChanged: (v) async {
                     await prefs.setBool('vibration_enabled', v);
@@ -314,7 +383,52 @@ extension People on _Care {
                     await refresh();
                   }),
               ListTile(
-                  title: const Text('İzinleri kontrol et'),
+                  title: DropdownButton<String>(
+                      isExpanded: true,
+                      value: prefs.getString('pc.sound') ?? 'system',
+                      items: [
+                        for (final e in {
+                          'system': lang('Sistem sesi', 'System sound'),
+                          'chime': lang('Çan', 'Chime'),
+                          'bloom': lang('Melodi', 'Melody')
+                        }.entries)
+                          DropdownMenuItem(value: e.key, child: Text(e.value))
+                      ],
+                      onChanged: (v) async {
+                        await prefs.setString('pc.sound', v!);
+                        edit(() {});
+                        await refresh();
+                      })),
+              ListTile(
+                  leading: const Icon(Icons.notifications_active),
+                  title: Text(lang('Bildirim testi', 'Test notification')),
+                  onTap: () async {
+                    try {
+                      if (!await permissions()) {
+                        say('Bildirim izni gerekiyor.');
+                        return;
+                      }
+                      await testSound();
+                      say(lang('5 saniye sonra • Telefonu kilitle.',
+                          'Lock your phone for 5 seconds.'));
+                    } catch (_) {
+                      say('Test başlatılamadı.');
+                    }
+                  }),
+              SwitchListTile(
+                  title: Text(lang(
+                      'Her sabah 09.00 kontrolü', 'Daily check-in at 09:00')),
+                  subtitle: note(lang(
+                      'Planını açmayı hatırlatır. Doz bildirimi değildir.',
+                      'A recurring check-in, independent of your doses.')),
+                  value: prefs.getBool('pc.review') ?? false,
+                  onChanged: (v) async {
+                    await prefs.setBool('pc.review', v);
+                    edit(() {});
+                    await refresh();
+                  }),
+              ListTile(
+                  title: Text(lang('İzinleri kontrol et', 'Check permissions')),
                   subtitle: note(
                       'Telefon en yakın 60 uyarıyı saklar. Planı yenilemek için uygulamayı düzenli aç.'),
                   onTap: () async {
@@ -326,26 +440,29 @@ extension People on _Care {
             ]),
             padding: 2),
         panel(
+            _jade,
             Column(children: [
               ListTile(
                   leading: const Icon(Icons.menu_book_outlined),
-                  title: const Text('İlaç rehberi ve sesli okuma'),
+                  title: Text(lang('İlaç rehberi ve sesli okuma',
+                      'Medicine guide and audio')),
                   onTap: guide),
               ListTile(
                   leading: const Icon(Icons.shield_outlined),
-                  title: const Text('Gizlilik ve güvenlik'),
+                  title:
+                      Text(lang('Gizlilik ve güvenlik', 'Privacy & security')),
                   onTap: () async {
                     final r = await context.push<String>('/privacy-settings');
                     if (mounted && r == 'report') edit(() => index = 2);
                   }),
               ListTile(
                   leading: const Icon(Icons.key),
-                  title: const Text('Şifre değiştir'),
+                  title: Text(lang('Şifre değiştir', 'Change password')),
                   onTap: () => context.push('/change-password')),
               ListTile(
                   leading: const Icon(Icons.logout),
-                  title: const Text('Oturumu kapat'),
-                  onTap: () => context.read<AuthProvider>().logout())
+                  title: Text(lang('Oturumu kapat', 'Sign out')),
+                  onTap: signOut)
             ]),
             padding: 0)
       ];

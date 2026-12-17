@@ -10,7 +10,9 @@ class _ScanView extends State<ScanView> {
   bool read = false;
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Barkodu çerçeveye getir')),
+      appBar: AppBar(
+          title:
+              Text(lang('Barkodu çerçeveye getir', 'Place barcode in frame'))),
       body: MobileScanner(onDetect: (capture) {
         final code = capture.barcodes.firstOrNull?.rawValue;
         if (!read && code != null && RegExp(r'^[0-9-]{4,18}$').hasMatch(code)) {
@@ -27,8 +29,17 @@ extension Cabinet on _Care {
   Future<void> attachments(RowData m) async {
     final dir = await folder("med-${m['id']}");
     if (!mounted) return;
-    await sheet<void>(context, 'Kutu, reçete ve belgeler', (c, u) {
+    await sheet<void>(context,
+        lang('Kutu, reçete ve belgeler', 'Box, prescriptions and files'),
+        (c, u) {
       final files = dir.listSync().whereType<File>().toList();
+      for (final f in files.reversed) {
+        if (f.path.split('/').last.startsWith('Kutu-') &&
+            prefs.getString('pc.photo.$uid.${m["id"]}') == null) {
+          prefs.setString('pc.photo.$uid.${m["id"]}', f.path);
+          break;
+        }
+      }
       Future<void> add(bool doc) async {
         try {
           String? path;
@@ -49,14 +60,16 @@ extension Cabinet on _Care {
           if (await f.length() > 15000000) throw Exception();
           final ext = doc ? path.split('.').last.toLowerCase() : 'jpg';
           if (!['jpg', 'jpeg', 'pdf', 'png'].contains(ext)) return;
-          await f.copy(
+          final savedFile = await f.copy(
               '${dir.path}/${doc ? "Belge" : "Kutu"}-${DateTime.now().millisecondsSinceEpoch}.$ext');
+          if (!doc)
+            await prefs.setString('pc.photo.$uid.${m["id"]}', savedFile.path);
           if (c.mounted) u(() {});
         } catch (_) {
           if (c.mounted)
             await confirm(c, 'Ek alınamadı',
                 'Kamera iznini, dosya türünü ve 15 MB sınırını kontrol et.',
-                label: 'Tamam');
+                label: lang('Tamam', 'OK'));
         }
       }
 
@@ -68,11 +81,11 @@ extension Cabinet on _Care {
           FilledButton.icon(
               onPressed: () => add(false),
               icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Kutu çek')),
+              label: Text(lang('Kutu çek', 'Photograph box'))),
           OutlinedButton.icon(
               onPressed: () => add(true),
               icon: const Icon(Icons.attach_file),
-              label: const Text('Belge seç'))
+              label: Text(lang('Belge seç', 'Choose file')))
         ]),
         gap,
         for (final f in files)
@@ -102,6 +115,8 @@ extension Cabinet on _Care {
                     if (await confirm(
                         c, 'Eki sil?', 'Bu cihazdan kaldırılacak.')) {
                       await f.delete();
+                      if (prefs.getString('pc.photo.$uid.${m["id"]}') == f.path)
+                        await prefs.remove('pc.photo.$uid.${m["id"]}');
                       if (c.mounted) u(() {});
                     }
                   },
@@ -110,20 +125,23 @@ extension Cabinet on _Care {
     });
   }
 
-  Future<void> medicine([RowData? existing]) async {
+  Future<void> medicine([RowData? existing, String? scanned]) async {
     final m = existing ?? {};
-    final name = TextEditingController(text: m['name']),
+    final name = TextEditingController(text: scanned ?? m['name']),
         strength = TextEditingController(text: m['dosage']),
         count = TextEditingController(text: "${m['stockCount'] ?? 0}"),
         threshold = TextEditingController(text: "${m['stockThreshold'] ?? 5}"),
         bar = TextEditingController(text: m['barcode']),
         cat = TextEditingController(text: m['category'] ?? 'Genel');
     String form = m['form'] ?? 'Tablet', msg = '';
+    var chosen = existing == null ? defaultUnit(form) : unit(m);
     bool saving = false, refill = m['refill'] ?? false;
     DateTime? expiry = DateTime.tryParse(m['expiryDate'] ?? '');
     final result = await sheet<int>(
-        context, existing == null ? 'İlaç ekle · $person' : 'İlacı düzenle',
-        (c, u) {
+        context,
+        existing == null
+            ? lang('İlaç ekle · $person', 'Add medicine · $person')
+            : lang('İlacı düzenle', 'Edit medicine'), (c, u) {
       Future<void> scan() async {
         final code = await Navigator.push<String>(
             c, MaterialPageRoute(builder: (_) => const ScanView()));
@@ -168,7 +186,11 @@ extension Cabinet on _Care {
             'profile': profile,
             'dosage': strength.text
           });
-          if (c.mounted) Navigator.pop(c, result.data['id'] as int);
+          final key = result.data['id'] as int;
+          await prefs.setString('pc.unit.$uid.$key', chosen);
+          if (existing == null || n != m['stockCount'])
+            await prefs.setInt('pc.capacity.$uid.$key', n);
+          if (c.mounted) Navigator.pop(c, key);
         } catch (e) {
           if (c.mounted)
             u(() {
@@ -183,27 +205,33 @@ extension Cabinet on _Care {
           OutlinedButton.icon(
               onPressed: scan,
               icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Barkod')),
+              label: Text(lang('Barkod', 'Barcode'))),
           OutlinedButton.icon(
               onPressed: () async {
                 final value = await recognize(c);
                 if (value != null) name.text = value;
               },
               icon: const Icon(Icons.document_scanner_outlined),
-              label: const Text('Kutuyu oku'))
+              label: Text(lang('Kutuyu oku', 'Scan package')))
         ]),
         gap,
-        field(bar, 'Barkod'),
-        field(name, 'İlaç adı'),
-        field(strength, 'Kutu üzerindeki güç / açıklama'),
-        field(cat, 'Kategori'),
+        field(bar, lang('Barkod', 'Barcode')),
+        field(name, lang('İlaç adı', 'Medicine name')),
+        field(
+            strength,
+            lang('Kutu üzerindeki güç / açıklama',
+                'Strength / description on the box')),
+        field(cat, lang('Kategori', 'Category')),
         Wrap(spacing: 6, children: [
           for (final f in forms)
             ChoiceChip(
                 label: Text(f),
                 avatar: Icon(symbol(f), size: 18),
                 selected: form == f,
-                onSelected: (_) => u(() => form = f))
+                onSelected: (_) => u(() {
+                      form = f;
+                      chosen = defaultUnit(f);
+                    }))
         ]),
         if (own?['ai'] == true)
           TextButton.icon(
@@ -217,6 +245,7 @@ extension Cabinet on _Care {
                   if (c.mounted)
                     u(() {
                       form = r.data['form'];
+                      chosen = defaultUnit(form);
                       msg = 'Önerilen formu kutudan doğrula.';
                     });
                 } catch (_) {
@@ -225,18 +254,35 @@ extension Cabinet on _Care {
                 }
               },
               icon: const Icon(Icons.auto_awesome),
-              label: const Text('Ürün adından form öner')),
+              label: Text(
+                  lang('Ürün adından form öner', 'Suggest form from name'))),
+        gap,
+        DropdownButtonFormField<String>(
+            key: ValueKey(form),
+            initialValue: chosen,
+            decoration:
+                InputDecoration(labelText: lang('Stok birimi', 'Stock unit')),
+            items: [
+              for (final v in stockUnits)
+                DropdownMenuItem(value: v, child: Text(v))
+            ],
+            onChanged: (v) => u(() => chosen = v!)),
+        note(
+            'Birim etiketi bu cihazda tutulur. Mevcut miktarlar dönüştürülmez. Tam sayı gir.'),
         gap,
         Row(children: [
-          Expanded(child: field(count, 'Stok', number: true)),
+          Expanded(child: field(count, lang('Stok', 'Stock'), number: true)),
           space(10),
-          Expanded(child: field(threshold, 'Kritik eşik', number: true))
+          Expanded(
+              child: field(threshold, lang('Kritik eşik', 'Low stock limit'),
+                  number: true))
         ]),
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.event),
-            title: Text(
-                expiry == null ? 'Son kullanma tarihi seç' : dateText(expiry!)),
+            title: Text(expiry == null
+                ? lang('Son kullanma tarihi seç', 'Choose expiry date')
+                : dateText(expiry!)),
             onTap: () async {
               final value = await calendar(expiry ?? now);
               if (c.mounted && value != null) u(() => expiry = value);
@@ -256,7 +302,9 @@ extension Cabinet on _Care {
         gap,
         FilledButton(
             onPressed: saving ? null : save,
-            child: Text(saving ? 'Kaydediliyor…' : 'Kaydet'))
+            child: Text(saving
+                ? lang('Kaydediliyor…', 'Saving…')
+                : lang('Kaydet', 'Save')))
       ]);
     });
     if (result == null || !mounted) return;
@@ -266,7 +314,7 @@ extension Cabinet on _Care {
         meds.any((e) => e['id'] == result) &&
         await confirm(context, 'İlaç eklendi',
             'Bu ilaç için hatırlatıcı oluşturmak ister misin?',
-            label: 'Plan oluştur')) await plan(result);
+            label: lang('Plan oluştur', 'Create plan'))) await plan(result);
   }
 
   Future<void> plan([int? initial]) async {
@@ -282,7 +330,8 @@ extension Cabinet on _Care {
     var times = <String>{}, days = {1, 2, 3, 4, 5, 6, 7};
     String msg = '';
     bool saving = false;
-    final saved = await sheet<bool>(context, 'Hatırlatıcı planı', (c, u) {
+    final saved = await sheet<bool>(
+        context, lang('Hatırlatıcı planı', 'Reminder plan'), (c, u) {
       Future<void> addTime() async {
         final time = await showTimePicker(
             context: c,
@@ -307,9 +356,9 @@ extension Cabinet on _Care {
           return;
         }
         final m = meds.firstWhere((m) => m['id'] == id);
-        if (!await confirm(c, 'Planı kontrol et',
-                "$person • ${m['name']}\n${dateText(start)} itibarıyla ${step == 1 ? 'her gün' : '$step günde bir'}\n${(times.toList()..sort()).join(' · ')}\n${step == 1 ? days.map((d) => weekdays[d - 1]).join(', ') : ''}\nHer kayıt için $n stok birimi.\nReçetendeki bilgileri kontrol ettin mi?",
-                label: 'Planı kaydet') ||
+        if (!await confirm(c, lang('Planı kontrol et', 'Check your plan'),
+                "$person • ${m['name']}\n${dateText(start)} itibarıyla ${step == 1 ? 'her gün' : '$step günde bir'}\n${(times.toList()..sort()).join(' · ')}\n${step == 1 ? days.map((d) => weekdays[d - 1]).join(', ') : ''}\nHer kayıt için $n ${unit(m)}.\nReçetendeki bilgileri kontrol ettin mi?",
+                label: lang('Planı kaydet', 'Save plan')) ||
             !c.mounted ||
             saving) return;
         u(() => saving = true);
@@ -337,14 +386,14 @@ extension Cabinet on _Care {
         DropdownButtonFormField<int>(
             initialValue: id,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'İlaç'),
+            decoration: InputDecoration(labelText: lang('İlaç', 'Medicine')),
             items: [
               for (final m in meds)
                 DropdownMenuItem<int>(value: m['id'], child: Text(m['name']))
             ],
             onChanged: (v) => u(() => id = v!)),
         gap,
-        field(phrase, 'Türkçe plan yaz',
+        field(phrase, lang('Türkçe plan yaz', 'Write a schedule in Turkish'),
             hint: 'Her sabah 9’da ve akşam 8’de', lines: 2),
         OutlinedButton.icon(
             onPressed: () {
@@ -361,7 +410,7 @@ extension Cabinet on _Care {
               });
             },
             icon: const Icon(Icons.auto_awesome),
-            label: const Text('Metinden taslak çıkar')),
+            label: Text(lang('Metinden taslak çıkar', 'Draft from text'))),
         if (own?['ai'] == true)
           TextButton(
               onPressed: saving
@@ -402,30 +451,37 @@ extension Cabinet on _Care {
                         if (c.mounted) u(() => saving = false);
                       }
                     },
-              child: const Text('Yazıyla belirtilen saatleri Groq ile çöz')),
+              child: Text(lang('Yazıyla belirtilen saatleri Groq ile çöz',
+                  'Parse written times with Groq'))),
         gap,
-        bold('Saatler'),
+        bold(lang('Saatler', 'Times')),
         Wrap(spacing: 6, children: [
           for (final t in times.toList()..sort())
             InputChip(
                 label: Text(t), onDeleted: () => u(() => times.remove(t))),
-          ActionChip(label: const Text('+ Saat'), onPressed: addTime)
+          ActionChip(label: Text(lang('+ Saat', '+ Time')), onPressed: addTime)
         ]),
         ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text('Başlangıç • ${dateText(start)}'),
+            title: Text(lang('Başlangıç • ${dateText(start)}',
+                'Starts • ${dateText(start)}')),
             trailing: const Icon(Icons.calendar_month),
             onTap: () async {
               final d = await calendar(start);
               if (c.mounted && d != null)
                 u(() => start = d.isBefore(midnight(now)) ? now : d);
             }),
-        field(amount, 'Her seferinde düşülecek stok birimi', number: true),
+        field(
+            amount,
+            lang(
+                'Her seferinde düşülecek stok birimi', 'Stock units per entry'),
+            number: true),
         TextField(
             controller: every,
             keyboardType: TextInputType.number,
             onChanged: (_) => u(() {}),
-            decoration: const InputDecoration(labelText: 'Kaç günde bir?')),
+            decoration: InputDecoration(
+                labelText: lang('Kaç günde bir?', 'Interval in days'))),
         if (every.text == '1')
           Wrap(spacing: 5, children: [
             for (int i = 1; i <= 7; i++)
@@ -443,11 +499,12 @@ extension Cabinet on _Care {
         else
           note('Seçilen başlangıçtan itibaren gün aralığı kullanılır.'),
         gap,
-        bold('Yanıt gelmezse bir kez tekrarla'),
+        bold(lang(
+            'Yanıt gelmezse bir kez tekrarla', 'Repeat once if unanswered')),
         Wrap(spacing: 6, children: [
           for (final n in [0, 5, 10, 15, 30])
             ChoiceChip(
-                label: Text(n == 0 ? 'Kapalı' : '$n dk'),
+                label: Text(n == 0 ? lang('Kapalı', 'Off') : '$n dk'),
                 selected: repeat == n,
                 onSelected: (_) => u(() => repeat = n))
         ]),
@@ -455,7 +512,7 @@ extension Cabinet on _Care {
         gap,
         FilledButton(
             onPressed: saving ? null : submit,
-            child: const Text('Önizle ve onayla'))
+            child: Text(lang('Önizle ve onayla', 'Preview and confirm')))
       ]);
     });
     if (saved == true) {
@@ -478,16 +535,19 @@ extension Cabinet on _Care {
         .toList();
     return [
       section(
-          'İlaç dolabım', link == 0 ? '+ İlaç ekle' : null, () => medicine()),
+          lang('İlaç dolabım', 'Medicine cabinet'),
+          link == 0 ? lang('+ İlaç ekle', '+ Add medicine') : null,
+          () => medicine()),
       TextFormField(
           initialValue: query,
-          decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search), hintText: 'İlaç ara'),
+          decoration: InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: lang('İlaç ara', 'Search medicines')),
           onChanged: (s) => edit(() => query = s)),
       gap,
       Wrap(spacing: 6, children: [
         FilterChip(
-            label: const Text('Temin listesi'),
+            label: Text(lang('Temin listesi', 'Refill list')),
             selected: refills,
             onSelected: (v) => edit(() => refills = v)),
         if (link == 0)
@@ -496,91 +556,86 @@ extension Cabinet on _Care {
             ...meds.map((m) => m['category'] as String)
           })
             ChoiceChip(
-                label: Text(cat),
+                label: Text(cat == 'Tümü' ? lang('Tümü', 'All') : cat),
                 selected: cat == category,
                 onSelected: (_) => edit(() => category = cat))
       ]),
       gap,
-      if (filtered.isEmpty) panel(const Text('Bu görünümde ilaç yok.')),
-      for (final m in filtered) medCard(m)
+      if (filtered.isEmpty)
+        panel(_sky,
+            Text(lang('Bu görünümde ilaç yok.', 'No medicines in this view.'))),
+      for (final m in filtered) compact(m)
     ];
   }
 
-  Widget medCard(RowData m) {
+  Widget medCard(RowData m, BuildContext detail) {
     final expiry = DateTime.tryParse(m['expiryDate'] ?? '');
     final empty = emptyDate(m, now);
     final low = m['stockCount'] <= m['stockThreshold'];
     final left = expiry == null ? null : distance(expiry, now);
     return panel(
+        low ? _amber : _formTint(m['form']),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        tile(context, symbol(m['form'])),
-        space(12),
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          bold(m['name'], 19),
-          note("${m['form']} • ${m['dosage']} ${m['category'] ?? ''}")
-        ])),
-        if (link == 0)
-          IconButton(
-              onPressed: () => medicine(m),
-              icon: const Icon(Icons.edit_outlined))
-      ]),
-      gap,
-      bold("${m['stockCount']} birim kaldı${low ? ' • Kritik' : ''}", 16,
-          low ? colors.error : colors.primary),
-      note(empty == null
-          ? 'Bir yıl içinde tahmini bitiş yok veya plan eksik.'
-          : 'Plana göre tahmini bitiş • ${dateText(empty)}'),
-      if (expiry != null)
-        Text(
-            "SKT • ${dateText(expiry)}${left! < 0 ? ' · Süresi doldu' : left <= 30 ? ' · $left gün' : ''}",
-            style:
-                TextStyle(color: left <= 30 ? colors.error : colors.onSurface)),
-      for (final r in rows(m['reminders']).where((v) => v['isActive'] == true))
-        ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.alarm),
-            title: Text(r['time']),
-            subtitle: Text(r['intervalDays'] > 1
-                ? "${r['intervalDays']} günde bir"
-                : (r['daysOfWeek'] as List)
-                    .map((i) => weekdays[(i as int) - 1])
-                    .join(' ')),
-            trailing: link != 0
-                ? null
-                : TextButton(
-                    onPressed: () async {
-                      if (await confirm(context, 'Saat durdurulsun mu?',
-                          'Geçmiş kayıtlar korunur.'))
-                        await run(() => api.post("/care/stop/${r['id']}"));
-                    },
-                    child: const Text('Durdur'))),
-      if (link == 0)
-        Wrap(spacing: 6, children: [
-          TextButton.icon(
-              onPressed: () => plan(m['id']),
-              icon: const Icon(Icons.add_alarm),
-              label: const Text('Plan')),
-          TextButton.icon(
-              onPressed: () => attachments(m),
-              icon: const Icon(Icons.attach_file),
-              label: const Text('Belgeler')),
-          IconButton(
-              tooltip: 'Sil',
-              onPressed: () async {
-                if (await confirm(context, 'İlacı sil?',
-                    'İlaç, planlar, geçmiş ve cihazdaki ekler silinecek.',
-                    label: 'Sil'))
-                  await run(() async {
-                    await api.delete("/medications/${m['id']}");
-                    await (await folder("med-${m['id']}"))
-                        .delete(recursive: true);
-                  });
-              },
-              icon: Icon(Icons.delete_outline, color: colors.error))
-        ])
-    ]));
+          Row(children: [
+            photo(m),
+            space(10),
+            Expanded(
+                child: note(
+                    "${m['form']} • ${m['dosage']} • ${m['category'] ?? ''}")),
+          ]),
+          gap,
+          bold("${m['stockCount']} ${unit(m)} kaldı${low ? ' • Kritik' : ''}",
+              16, low ? colors.error : colors.primary),
+          note(empty == null
+              ? 'Bir yıl içinde tahmini bitiş yok veya plan eksik.'
+              : 'Plana göre tahmini bitiş • ${dateText(empty)}'),
+          if (expiry != null)
+            Text(
+                "SKT • ${dateText(expiry)}${left! < 0 ? ' · Süresi doldu' : left <= 30 ? ' · $left gün' : ''}",
+                style: TextStyle(
+                    color: left <= 30 ? colors.error : colors.onSurface)),
+          if (m['barcode']?.toString().isNotEmpty == true)
+            note("Barkod • ${m['barcode']}"),
+          for (final r
+              in rows(m['reminders']).where((v) => v['isActive'] == true))
+            ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.alarm),
+                title: Text(r['time']),
+                subtitle: Text(r['intervalDays'] > 1
+                    ? "${r['intervalDays']} günde bir"
+                    : (r['daysOfWeek'] as List).toSet().length == 7
+                        ? lang('Her gün', 'Every day')
+                        : (r['daysOfWeek'] as List)
+                            .map((i) => weekdays[(i as int) - 1])
+                            .join(' ')),
+                trailing: link != 0
+                    ? null
+                    : TextButton(
+                        onPressed: () async {
+                          Navigator.pop(detail);
+                          if (await confirm(context, 'Saat durdurulsun mu?',
+                              'Geçmiş kayıtlar korunur.'))
+                            await run(() => api.post("/care/stop/${r['id']}"));
+                        },
+                        child: Text(lang('Durdur', 'Stop')))),
+          if (link == 0)
+            Wrap(spacing: 6, children: [
+              TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(detail);
+                    plan(m['id']);
+                  },
+                  icon: const Icon(Icons.add_alarm),
+                  label: const Text('Plan')),
+              TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(detail);
+                    attachments(m).then((_) => edit(() {}));
+                  },
+                  icon: const Icon(Icons.attach_file),
+                  label: Text(lang('Belgeler', 'Documents'))),
+            ])
+        ]));
   }
 }
