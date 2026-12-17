@@ -3,7 +3,7 @@ import '../constants/app_constants.dart';
 import '../../presentation/providers/auth_provider.dart';
 import '../../presentation/screens/auth/login_screen.dart';
 import '../../presentation/screens/auth/register_screen.dart';
-import '../../presentation/screens/dashboard/dashboard_screen.dart';
+import '../../care/care.dart';
 import '../../presentation/screens/medications/qr_scan_screen.dart';
 import '../../presentation/screens/medications/medications_screen.dart';
 import '../../presentation/screens/reminders/reminders_screen.dart';
@@ -17,7 +17,7 @@ import '../../presentation/screens/settings/change_password_screen.dart'; // en 
 
 GoRouter createRouter(AuthProvider authProvider, bool isBiometricPassed) {
   return GoRouter(
-    initialLocation: '/splash',
+    initialLocation: authProvider.isAuthenticated ? AppConstants.dashboardRoute : AppConstants.loginRoute,
     redirect: (context, state) {
       final isAuth = authProvider.isAuthenticated;
       final isSplash = state.matchedLocation == '/splash';
@@ -45,7 +45,7 @@ GoRouter createRouter(AuthProvider authProvider, bool isBiometricPassed) {
           builder: (_, __) => const RegisterScreen()),
       GoRoute(
           path: AppConstants.dashboardRoute,
-          builder: (_, __) => const DashboardScreen()),
+          builder: (_, __) => const CareHome()),
       GoRoute(
           path: AppConstants.qrScanRoute,
           builder: (_, __) => const QrScanScreen()),

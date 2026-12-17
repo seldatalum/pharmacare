@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import '../../care/alerts.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,7 +37,7 @@ class AuthProvider extends ChangeNotifier {
         _user = User.fromJson(jsonDecode(userJson));
       } catch (_) {}
     }
-    _status = AuthStatus.authenticated;
+    _status = _user?.id==null?AuthStatus.unauthenticated:AuthStatus.authenticated;
     notifyListeners();
   }
 
@@ -58,12 +60,16 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString(AppConstants.tokenKey, data['token']);
       await prefs.setString(AppConstants.userKey, jsonEncode(data['user']));
       _user = User.fromJson(data['user']);
-      _status = AuthStatus.authenticated;
+      _status = _user?.id==null?AuthStatus.unauthenticated:AuthStatus.authenticated;
       _isLoading = false;
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = e is DioException && e.response?.statusCode == 401
+          ? 'E-posta veya şifre hatalı.'
+          : e is DioException && e.response?.statusCode == 400
+              ? 'Bilgilerini kontrol et. Bu adres zaten kayıtlı olabilir.'
+              : 'Sunucuya ulaşılamadı. Yerel ağ iznini ve API bağlantısını kontrol et.';
       _isLoading = false;
       notifyListeners();
       return false;
@@ -99,16 +105,29 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString(AppConstants.tokenKey, data['token']);
       await prefs.setString(AppConstants.userKey, jsonEncode(data['user']));
       _user = User.fromJson(data['user']);
-      _status = AuthStatus.authenticated;
+      _status = _user?.id==null?AuthStatus.unauthenticated:AuthStatus.authenticated;
       _isLoading = false;
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = e is DioException && e.response?.statusCode == 401
+          ? 'E-posta veya şifre hatalı.'
+          : e is DioException && e.response?.statusCode == 400
+              ? 'Bilgilerini kontrol et. Bu adres zaten kayıtlı olabilir.'
+              : 'Sunucuya ulaşılamadı. Yerel ağ iznini ve API bağlantısını kontrol et.';
       _isLoading = false;
       notifyListeners();
       return false;
     }
+  }
+
+  Future<void> rename(String name) async {
+    await _api.dio.post('/care/profile', data: {'name': name});
+    final data = {..._user!.toJson(), 'name': name};
+    _user = User.fromJson(data);
+    await (await SharedPreferences.getInstance())
+        .setString(AppConstants.userKey, jsonEncode(data));
+    notifyListeners();
   }
 
   Future<void> logout() async {
@@ -119,6 +138,9 @@ class AuthProvider extends ChangeNotifier {
     // 🚀 Çıkış yapıldığında ID'yi de temizliyoruz ki bir sonraki kullanıcıya sızmasın
     await prefs.remove('user_id');
 
+    try {
+      await alerts.cancelAll();
+    } catch (_) {}
     _user = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();

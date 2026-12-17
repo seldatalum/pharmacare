@@ -8,20 +8,23 @@ datasource db {
 }
 
 model User {
-  id            Int            @id @default(autoincrement())
+  sent          CareLink[]       @relation("owner")
+  received      CareLink[]       @relation("viewer")
+  id            Int              @id @default(autoincrement())
   name          String
-  email         String         @unique
+  email         String           @unique
   password      String
   phone         String?
   birthDate     DateTime?
   gender        String?
-  createdAt     DateTime       @default(now())
+  createdAt     DateTime         @default(now())
   familyMembers FamilyMember[]
   // KRİTİK: Kullanıcının kendi ilaçlarını da doğrudan görebilmesi için:
-  userMeds      UserMedication[] 
+  userMeds      UserMedication[]
 }
 
 model FamilyMember {
+  shares    CareLink[]
   id        Int              @id @default(autoincrement())
   name      String
   relation  String
@@ -34,39 +37,45 @@ model FamilyMember {
 }
 
 model Medication {
-  expiryDate DateTime?
-  id             Int              @id @default(autoincrement())
-  name           String
-  barcode        String?
-  genericName    String?     
-  dosage         String
-  form           String
-  stockCount     Int              @default(0)
-  stockThreshold Int              @default(5)
-  manufacturer   String?
-  createdAt      DateTime         @default(now())
-  description    String?
+  category        String           @default("Genel")
+  refill          Boolean          @default(false)
+  expiryDate      DateTime?
+  id              Int              @id @default(autoincrement())
+  name            String
+  barcode         String?
+  genericName     String?
+  dosage          String
+  form            String
+  stockCount      Int              @default(0)
+  stockThreshold  Int              @default(5)
+  manufacturer    String?
+  createdAt       DateTime         @default(now())
+  description     String?
   userMedications UserMedication[]
 }
 
 model UserMedication {
-  id             Int           @id @default(autoincrement())
+  id             Int      @id @default(autoincrement())
   userId         Int
   // KRİTİK DÜZELTME: familyMemberId opsiyonel (?) olmalı ki "Kendim" kayıtları girilebilsin.
-  familyMemberId Int?          
+  familyMemberId Int?
   medicationId   Int
-  startDate      DateTime      @default(now())
-  
+  startDate      DateTime @default(now())
+
   // İlişkiler: onDelete: Cascade ekledik ki ilaç silince ara tablo da temizlensin.
-  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  familyMember   FamilyMember? @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
-  medication     Medication    @relation(fields: [medicationId], references: [id], onDelete: Cascade)
-  
-  reminders      Reminder[]
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  familyMember FamilyMember? @relation(fields: [familyMemberId], references: [id], onDelete: SetNull)
+  medication   Medication    @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  reminders Reminder[]
 }
 
 // Reminder ve DoseLog kısımları aynı kalabilir...
 model Reminder {
+  startDay     String?
+  endDay       String?
+  intervalDays Int            @default(1)
+  repeatAfter  Int            @default(10)
   id           Int            @id @default(autoincrement())
   userMedId    Int
   time         String
@@ -79,10 +88,32 @@ model Reminder {
 }
 
 model DoseLog {
-  id         Int      @id @default(autoincrement())
-  reminderId Int
-  status     String
-  loggedAt   DateTime @default(now())
-  notes      String?
-  reminder   Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  day         String?
+  snoozeUntil DateTime?
+  amount      Int?
+  id          Int       @id @default(autoincrement())
+  reminderId  Int
+  status      String
+  loggedAt    DateTime  @default(now())
+  notes       String?
+  reminder    Reminder  @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+
+  @@unique([reminderId, day])
+}
+
+model CareLink {
+  id       Int           @id @default(autoincrement())
+  ownerId  Int
+  viewerId Int?
+  familyId Int?
+  invite   String?       @unique
+  expires  DateTime
+  approved Boolean       @default(false)
+  alerts   Boolean       @default(false)
+  owner    User          @relation("owner", fields: [ownerId], references: [id], onDelete: Cascade)
+  viewer   User?         @relation("viewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  family   FamilyMember? @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([viewerId])
 }

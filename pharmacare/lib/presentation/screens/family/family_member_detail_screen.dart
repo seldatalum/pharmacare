@@ -129,7 +129,7 @@ class _FamilyMemberDetailScreenState extends State<FamilyMemberDetailScreen> {
         final ilac = memberMedications[index];
 
         IconData iconData = Icons.medication;
-        String form = (ilac.form ?? '').toLowerCase();
+        String form = ilac.form.toLowerCase();
         if (form.contains('şurup') || form.contains('damla')) {
           iconData = Icons.water_drop_outlined;
         } else if (form.contains('krem') || form.contains('jel')) {
@@ -150,10 +150,10 @@ class _FamilyMemberDetailScreenState extends State<FamilyMemberDetailScreen> {
               backgroundColor: Colors.blueAccent.withOpacity(0.1),
               child: Icon(iconData, color: Colors.blueAccent),
             ),
-            title: Text(ilac.name ?? 'Bilinmeyen İlaç',
+            title: Text(ilac.name,
                 style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
-                '${ilac.dosage ?? ''} • Stok: ${ilac.stockCount ?? 0} adet'),
+                '${ilac.dosage} • Stok: ${ilac.stockCount} adet'),
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
           ),
         );

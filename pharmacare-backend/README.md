@@ -24,7 +24,7 @@ npm start
 
 İkinci terminalde `curl http://127.0.0.1:3000/health` çalıştırın. Bu uç sunucu durumunu gösterir. Veritabanını doğrulamak için uygulamadan deneme hesabı oluşturun.
 
-**Mevcut veritabanı** üzerinde önce yedek alın ve `npx prisma migrate status` çalıştırın. Önceden `db push` ile değiştirilmiş şemalara geçişleri doğrudan uygulamayın. Yeni geçiş önceki iki migration üzerinden ilerler ve ilaç ilişkilerinin sahibini aile üyesinden aktarır.
+**Mevcut v1 veritabanında** önce pg_dump ile yedek alıp yedeği kontrol edin. Ardından `npm run db:upgrade` çalıştırın. Betik mevcut şemayı scripts/v1.prisma ile karşılaştırır. Göç geçmişi olmayan eşleşen bir şemada ilk üç göçü uygulanmış sayar. Yeni tabloları ve alanları ekleyip şemayı yeniden denetler. Uyumsuzluk halinde sıfırlama yapmayın.
 
 ## Ayarlar
 
@@ -33,8 +33,8 @@ npm start
 | `DATABASE_URL`, `JWT_SECRET` | Zorunlu. Her kurulumda bağımsız ve en az 32 karakterlik rastgele imza anahtarı kullanın. |
 | `JWT_EXPIRES_IN` | Varsayılan oturum süresi 7 gün. |
 | `HOST`, `PORT` | Varsayılan 127.0.0.1 ve 3000. Fiziksel cihaz denemesi için güvenilir ağda HOST değerini 0.0.0.0 yapın. |
-| `GROQ_API_KEY`, `GROQ_MODEL` | İsteğe bağlı ürün formu önerisi. Hesabınızda kullanılabilir bir model seçin. Anahtar yoksa elle seçim çalışır. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | E-posta ile şifre sıfırlama. 587 STARTTLS veya 465 TLS kullanın. Gönderici boşsa kullanıcı adresi kullanılır. |
+| `GROQ_API_KEY`, `GROQ_MODEL` | İsteğe bağlı form, metin sadeleştirme ve saat taslağı. Hesabınızda kullanılabilir bir model seçin. Anahtar yoksa elle seçim çalışır. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Şifre yenileme ve izinli bakım veren e-postaları. 587 STARTTLS veya 465 TLS kullanın. Gönderici boşsa kullanıcı adresi kullanılır. |
 | `EXTERNAL_LOOKUPS` | Varsayılan false. true olduğunda openFDA ve çeviri sorgularını açar. Kapsam sınırlıdır. |
 
 Ayar değişikliklerinden sonra API’yi yeniden başlatın. Şifre yenileme kodları tek süreçte bellekte tutulur, 10 dakika veya 5 denemeden sonra geçersiz olur. Yeniden başlatma bekleyen kodları siler.
@@ -50,3 +50,9 @@ npm test
 ```
 
 Test adresi verilmezse entegrasyon testi atlanır. Bu geliştirme sunucusunu doğrudan internete açmayın.
+
+## Sürüm 2
+
+`/api/v1/care` ve `/api/v1/assistant` istekleri Bearer oturumu gerektirir. Planlı her saat bir Reminder kaydıdır. Doz kaydı hatırlatıcı satırını işlem boyunca kilitler. İlk kesin işlem geçerlidir. Erteleme geçicidir. Stok sıfırın altına düşmez. Eski günsüz kayıtlar Türkiye yerel tarihiyle değerlendirilir.
+
+Paylaşım onayı tek profile verilir. E-posta bildirimi ayrı bir izindir. Alındı ve atlandı kayıtları sonrasında ilaç adı içermeyen bir mesaj gönderilmeye çalışılır. Yeniden deneme kuyruğu veya uzaktan anlık bildirim hizmeti yoktur. Gerçek hesaplar için e-posta sahipliğini ayrıca doğrulayın. Üretime açmadan önce HTTPS, erişim denetimleri, anahtar saklama ve gizlilik incelemesi gerekir.

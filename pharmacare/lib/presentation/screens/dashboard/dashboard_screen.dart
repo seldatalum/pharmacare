@@ -103,7 +103,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     } else if (iconCode != null) {
       setState(() {
-        _profileIcon = IconData(iconCode, fontFamily: 'MaterialIcons');
+        _profileIcon = const [Icons.face,Icons.pets,Icons.psychology,Icons.auto_awesome,Icons.rocket_launch,Icons.star,Icons.favorite,Icons.directions_run].firstWhere((icon)=>icon.codePoint==iconCode,orElse:()=>Icons.face);
         _profileImage = null;
       });
     } else {

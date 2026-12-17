@@ -2,7 +2,7 @@
 
 [Proje ana sayfası](../README.md) · [API kurulumu](../pharmacare-backend/README.md)
 
-Önce API’yi başlatın. Flutter, Android için Android SDK ve JDK 17, iOS için macOS, Xcode ve CocoaPods gerekir. Kilit dosyası Dart 3.13 uyumlu bir Flutter SDK gerektirir.
+Önce API’yi başlatın. Flutter, Android için Android SDK ve JDK 17, iOS için macOS, Xcode ve CocoaPods gerekir. Geliştirme ortamı Flutter 3.50 ve Dart 3.14 kullanır. iOS alt sınırı 15.5 sürümüdür.
 
 ## Yerel bağlantı
 
@@ -46,3 +46,17 @@ flutter run --dart-define-from-file=config.local.json
 Adres değişirse uygulamayı durdurup aynı komutla yeniden başlatın. Farklı bir sunucuya geçmeden önce oturumu kapatın. Sunucu anahtarlarını mobil ayarlara yazmayın. Derleme sırasında eklenen adres uygulama paketinden okunabilir.
 
 Bildirim ve kamera izinlerini kullanım sırasında verin. Android’de gerekirse alarm iznini kontrol edin. Form önerisi alınamazsa formu elle seçin. Doz bilgisini kendiniz girin.
+
+## Cihazda kontrol
+
+iOS için `flutter pub get` sonrasında `(cd ios && pod install --repo-update)` çalıştırın. Fiziksel cihazda Yerel Ağ ve Bildirimler izinlerini açın. `flutter run --release --dart-define-from-file=config.local.json` ile doğru API adresini derlemeye ekleyin.
+
+1. Örnek ilaç ekleyin. Stoğu 5 seçin. İki dakika sonrasına bir birimlik bir hatırlatma ayarlayın.
+2. Uygulamayı arka plana alın. Bildirimden Aldım seçin. Yenilediğinizde stok 4 olmalı. Aynı kaydı tekrar göndermek ikinci kez stok düşürmemeli.
+3. Atladım ve erteleme işlemlerinde stok değişmemeli. Bildirimde hızlı erteleme 10 dakikadır. Uygulama içinden 5, 10, 15 veya 30 dakika seçilebilir.
+4. Test için 31 gün sonra sona erecek örnek ürün girin. İlk uyarı ertesi gün saat 10.00 için planlanır. Diğer eşikler 15 ve 7 gündür.
+5. İki test hesabıyla daveti kabul edin. Onaydan önce ve iptalden sonra profili yenileyerek erişimi sınayın. PDF çıktısını yalnızca örnek kayıtlarla deneyin.
+
+Uygulama önümüzdeki 60 günlük planı tarar ve son kullanma uyarıları dahil en yakın 60 bildirimi sıralar. Uygulamayı düzenli açıp yenileyin. Yanıtsız bir doz için en fazla bir ek uyarı vardır. Arka plan işlemi geçerli oturum ve bağlantı gerektirir. İşlem başarısızsa uygulamadan kaydı kontrol edin. Cihazın güç ve izin ayarları teslimatı etkileyebilir. Saatler Türkiye saat dilimi varsayımıyla tasarlanmıştır. Kilit ekranında ilaç ve profil adı görünebilir.
+
+Otomatik kontroller için `flutter test` çalıştırın. Kamera, OCR, Türkçe ses, biyometri ve bildirimleri fiziksel cihazda ayrıca kontrol edin.

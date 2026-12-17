@@ -131,37 +131,4 @@ router.delete('/:id', async (req, res) => {
 });
 
 // --- 5. DOZ KAYDET (ALDOM / ATLADIM) ---
-router.post('/:id/log', async (req, res) => {
-  try {
-    const { status } = req.body; 
-    const log = await prisma.doseLog.create({
-      data: {
-        reminderId: parseInt(req.params.id),
-        status: status,
-        loggedAt: new Date(),
-      }
-    });
-
-    if (status === 'taken') {
-      const reminder = await prisma.reminder.findUnique({
-        where: { id: parseInt(req.params.id) },
-        include: { userMed: { include: { medication: true } } }
-      });
-      if (reminder?.userMed?.medication) {
-        const med = reminder.userMed.medication;
-        if (med.stockCount > 0) {
-          await prisma.medication.update({
-            where: { id: med.id },
-            data: { stockCount: med.stockCount - reminder.dosageAmount }
-          });
-        }
-      }
-    }
-
-    res.json({ data: log });
-  } catch (error) {
-    res.status(500).json({ message: 'Sunucu hatasi' });
-  }
-});
-
-module.exports = router;
+router.post('/:id/log',require('./care').logDose); module.exports=router;

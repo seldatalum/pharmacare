@@ -1,0 +1,23 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+test('No transfer without consent, structured time draft, reject dosage and malformed output', async t=>{
+ const express=require('express');
+ const app=express();
+ app.use(express.json(),(req,res,next)=>{req.userId=++seq;next()},require('../src/routes/assistant'));
+ let seq=0, calls=0, output='{"times":["20:00","09:00","09:00"]}';
+ const request=global.fetch;
+ process.env.GROQ_API_KEY='stub';
+ global.fetch=async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:output}}]})}};
+ const server=app.listen(0,'127.0.0.1');
+ t.after(()=>{server.close();global.fetch=request;delete process.env.GROQ_API_KEY});
+ await require('node:events').once(server,'listening');
+ const post=(path,text,consent=true)=>request('http://127.0.0.1:'+server.address().port+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,consent})});
+ assert.equal((await post('/times','sabah dokuz',false)).status,422);
+ assert.equal((await post('/times','doz öner')).status,422);
+ assert.equal(calls,0);
+ assert.deepEqual(await (await post('/times','sabah dokuz ve akşam sekiz')).json(),{times:['09:00','20:00']});
+ output='{"times":["26:00"]}';
+ assert.equal((await post('/times','sabah dokuz')).status,422);
+ output='Bir doz öneririm';
+ assert.equal((await post('/simplify','Örnek prospektüs metni')).status,422);
+});

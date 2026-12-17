@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test",
     "start": "node src/index.js",
-    "db:setup": "prisma generate && prisma migrate deploy"
+    "db:setup": "prisma generate && prisma migrate deploy",
+    "db:upgrade": "node scripts/upgrade.js"
   },
   "keywords": [],
   "author": "",

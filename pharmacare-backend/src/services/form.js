@@ -5,7 +5,7 @@ async function suggestForm(name, env = process.env, request = fetch) {
     method: 'POST', signal: AbortSignal.timeout(10000),
     headers: { Authorization: 'Bearer ' + env.GROQ_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: env.GROQ_MODEL || 'llama-3.1-8b-instant', temperature: 0,
+      model: env.GROQ_MODEL || 'openai/gpt-oss-20b', temperature: 0,
       messages: [
         { role: 'system', content: 'Yalnızca ürün adında açıkça belirtilen formu döndür. Seçenekler: ' + forms.join(', ') + '. Belirsizse ? yaz.' },
         { role: 'user', content: name }

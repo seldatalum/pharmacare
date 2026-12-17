@@ -438,27 +438,27 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: 80,
                     height: 80,
                     decoration: BoxDecoration(
-                        color: AppTheme.primary,
+                        color: Theme.of(context).colorScheme.primary,
                         borderRadius: BorderRadius.circular(20)),
                     child: const Icon(Icons.medication,
                         color: Colors.white, size: 44),
                   ),
                 ),
                 const SizedBox(height: 32),
-                const Text('Hoş Geldiniz 👋',
+                const Text('Tekrar hoş geldin',
                     style:
                         TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Text('PharmaCare hesabınıza giriş yapın',
                     style:
-                        TextStyle(color: Colors.grey.shade600, fontSize: 16)),
+                        TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16)),
                 const SizedBox(height: 40),
                 TextFormField(
                   controller: _emailCtrl,
                   keyboardType: TextInputType.text,
                   decoration: const InputDecoration(
-                      labelText: 'E-posta veya Telefon No',
-                      hintText: 'ornek@example.com veya 05XX...',
+                      labelText: 'E-posta',
+                      hintText: 'ornek@example.com',
                       prefixIcon: Icon(Icons.person_outlined)),
                   validator: (v) {
                     if (v == null || v.isEmpty)

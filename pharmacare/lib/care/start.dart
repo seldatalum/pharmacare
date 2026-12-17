@@ -1,0 +1,274 @@
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:go_router/go_router.dart';
+import 'package:local_auth/local_auth.dart';
+import 'alerts.dart';
+
+const ocean = Color(0xff006c68), mint = Color(0xff9af2d5);
+final settings = ValueNotifier<int>(0);
+late SharedPreferences prefs;
+bool get simple => prefs.getBool('care.simple') ?? false;
+bool get motion => !simple && !(prefs.getBool('care.still') ?? false);
+Duration get speed => Duration(milliseconds: motion ? 310 : 0);
+ThemeData careTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(seedColor: ocean, brightness: b).copyWith(
+      primary: dark ? mint : ocean,
+      onPrimary: dark ? const Color(0xff003934) : Colors.white,
+      surface: dark ? const Color(0xff172d33) : Colors.white,
+      onSurface: dark ? const Color(0xffeef9f8) : const Color(0xff132e37),
+      onSurfaceVariant:
+          dark ? const Color(0xffb6cbcb) : const Color(0xff50666e),
+      primaryContainer:
+          dark ? const Color(0xff154d48) : const Color(0xffd7f4ea));
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  return base.copyWith(
+      scaffoldBackgroundColor:
+          dark ? const Color(0xff0d1d23) : const Color(0xfff2f7f6),
+      textTheme: base.textTheme.copyWith(
+          bodyMedium:
+              TextStyle(fontSize: 16, height: 1.4, color: scheme.onSurface),
+          titleLarge: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.7,
+              color: scheme.onSurface)),
+      appBarTheme:
+          const AppBarTheme(centerTitle: false, scrolledUnderElevation: 0),
+      inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: scheme.surface,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide(color: scheme.outlineVariant)),
+          enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide(color: scheme.outlineVariant))),
+      filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+              minimumSize: const Size(54, 52),
+              textStyle:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+      navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: scheme.surface,
+          indicatorColor: scheme.primaryContainer,
+          height: 74));
+}
+
+class PharmaRoot extends StatefulWidget {
+  final GoRouter router;
+  final bool locked;
+  const PharmaRoot({required this.router, required this.locked, super.key});
+  @override
+  State<PharmaRoot> createState() => _Root();
+}
+
+class _Root extends State<PharmaRoot> {
+  late bool locked = widget.locked;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+      valueListenable: settings,
+      builder: (c, v, _) => MaterialApp.router(
+          locale: const Locale('tr', 'TR'),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('tr', 'TR')],
+          routerConfig: widget.router,
+          debugShowCheckedModeBanner: false,
+          title: 'PharmaCare',
+          theme: careTheme(Brightness.light),
+          darkTheme: careTheme(Brightness.dark),
+          themeMode: ThemeMode.values[prefs.getInt('care.theme') ?? 0],
+          themeAnimationDuration: speed,
+          builder: (context, child) {
+            final media = MediaQuery.of(context);
+            return MediaQuery(
+                data: media.copyWith(
+                    disableAnimations: media.disableAnimations || !motion,
+                    textScaler: simple && media.textScaler.scale(16) < 20
+                        ? TextScaler.linear(1.25)
+                        : media.textScaler),
+                child: locked
+                    ? Scaffold(
+                        body: Center(
+                            child: FilledButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    if (await LocalAuthentication()
+                                            .authenticate(
+                                                localizedReason:
+                                                    'PharmaCare kilidini aç') &&
+                                        mounted) setState(() => locked = false);
+                                  } catch (_) {}
+                                },
+                                icon: const Icon(Icons.lock_open),
+                                label: const Text('Kilidi aç'))))
+                    : prefs.getBool('care.welcome') == true
+                        ? child!
+                        : const Intro());
+          }));
+}
+
+class Intro extends StatefulWidget {
+  const Intro({super.key});
+  @override
+  State<Intro> createState() => _Intro();
+}
+
+class _Intro extends State<Intro> {
+  final pages = PageController();
+  int index = 0;
+  static const slides = [
+    (
+      Icons.medication_outlined,
+      'Günün bir bakışta',
+      'İlaçlarını ve yaklaşan saatleri tek bir zaman çizelgesinde takip et.'
+    ),
+    (
+      Icons.notifications_active_outlined,
+      'Hatırlatmalar sana uysun',
+      'Günleri ve saatleri seç. Bildirimden aldığını kaydet, ertele veya atla.'
+    ),
+    (
+      Icons.volunteer_activism_outlined,
+      'Paylaşım senin elinde',
+      'Yalnızca onay verdiğin kişi seçtiğin profili görebilir. Erişimi dilediğinde sonlandır.'
+    )
+  ];
+  Future<void> finish(bool ask) async {
+    if (ask) {
+      try {
+        await permissions();
+      } catch (_) {}
+    }
+    await prefs.setBool('care.welcome', true);
+    settings.value++;
+  }
+
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      body: SafeArea(
+          child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(children: [
+                Row(children: [
+                  const Icon(Icons.add_box_rounded, color: ocean, size: 30),
+                  const Text(' PharmaCare',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
+                  const Spacer(),
+                  TextButton(
+                      onPressed: () => finish(false), child: const Text('Atla'))
+                ]),
+                Expanded(
+                    child: PageView.builder(
+                        controller: pages,
+                        itemCount: 3,
+                        onPageChanged: (i) => setState(() => index = i),
+                        itemBuilder: (c, i) => SingleChildScrollView(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                  const SizedBox(height: 24),
+                                  Container(
+                                      height: MediaQuery.sizeOf(c).height * .33,
+                                      decoration: BoxDecoration(
+                                          gradient: const LinearGradient(
+                                              colors: [
+                                                Color(0xff103e4b),
+                                                ocean
+                                              ],
+                                              end: Alignment.bottomRight),
+                                          borderRadius:
+                                              BorderRadius.circular(38)),
+                                      child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            for (final n in [
+                                              240.0,
+                                              180.0,
+                                              126.0
+                                            ])
+                                              Center(
+                                                  child: Container(
+                                                      width: n,
+                                                      height: n,
+                                                      decoration: BoxDecoration(
+                                                          shape:
+                                                              BoxShape.circle,
+                                                          color: n == 126
+                                                              ? mint
+                                                              : Colors.white
+                                                                  .withAlpha(
+                                                                      16),
+                                                          border: Border.all(
+                                                              color: Colors
+                                                                  .white24)))),
+                                            Icon(slides[i].$1,
+                                                size: 68, color: ocean),
+                                            const Positioned(
+                                                top: 36,
+                                                right: 42,
+                                                child: Icon(Icons.auto_awesome,
+                                                    color: mint, size: 35)),
+                                            const Positioned(
+                                                bottom: 36,
+                                                left: 38,
+                                                child: Icon(Icons.add,
+                                                    color: Colors.white70,
+                                                    size: 34))
+                                          ])),
+                                  const SizedBox(height: 26),
+                                  Text(slides[i].$2,
+                                      style: const TextStyle(
+                                          fontSize: 34,
+                                          height: 1.1,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -1)),
+                                  const SizedBox(height: 16),
+                                  Text(slides[i].$3,
+                                      style: const TextStyle(
+                                          fontSize: 18, height: 1.45))
+                                ])))),
+                Row(children: [
+                  for (int i = 0; i < 3; i++)
+                    AnimatedContainer(
+                        duration: speed,
+                        margin: const EdgeInsets.only(right: 6),
+                        height: 8,
+                        width: index == i ? 32 : 8,
+                        decoration: BoxDecoration(
+                            color: index == i
+                                ? Theme.of(context).colorScheme.primary
+                                : Colors.blueGrey.shade200,
+                            borderRadius: BorderRadius.circular(9)))
+                ]),
+                const SizedBox(height: 20),
+                SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                        onPressed: () => index == 2
+                            ? finish(true)
+                            : pages.nextPage(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeOut),
+                        child: Text(index == 2
+                            ? 'Bildirimleri ayarla ve başla'
+                            : 'Devam et'))),
+                TextButton(
+                    onPressed: () async {
+                      await prefs.setBool('care.simple', !simple);
+                      settings.value++;
+                    },
+                    child: Text(simple
+                        ? 'Standart görünüm'
+                        : 'Büyük yazı ve basit görünüm'))
+              ]))));
+}

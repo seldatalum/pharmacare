@@ -59,7 +59,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } else if (iconCode != null) {
       setState(() {
-        _selectedIcon = IconData(iconCode, fontFamily: 'MaterialIcons');
+        _selectedIcon = _availableIcons.firstWhere((icon) => icon.codePoint == iconCode, orElse: () => Icons.face);
         _pickedImageFile = null;
       });
     }

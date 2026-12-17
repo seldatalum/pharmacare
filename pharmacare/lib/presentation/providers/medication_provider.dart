@@ -153,7 +153,7 @@ class MedicationProvider extends ChangeNotifier {
       // 1. API'ye gönder
       final response = await _api.addMedication(medication.toJson());
 
-      if (response != null && response['data'] != null) {
+      if (response['data'] != null) {
         // Backend'den gelen veriyi modele çevir
         Medication newMed = Medication.fromJson(response['data']);
 
