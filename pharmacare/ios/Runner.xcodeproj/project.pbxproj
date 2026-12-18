@@ -150,7 +150,6 @@
 				727DE5E083462EAD4938CE26 /* Info.plist */,
 				EBF7649FD40348D8A0C7FD44 /* Widget.xcconfig */,
 			);
-			name = PharmaWidget;
 			path = PharmaWidget;
 			sourceTree = "<group>";
 		};

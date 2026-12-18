@@ -31,14 +31,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-        <key>NSPhotoLibraryUsageDescription</key>
-        <string>Kutu ve belge fotoğrafları seçmek için fotoğraf erişimi gerekir.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>İlaç barkodunu taramak için kamera erişimi gereklidir.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Uygulama güvenliği için yüz tanıma izni gereklidir.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Yerel PharmaCare sunucusuna bağlanmak için ağ erişimi gerekir.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Kutu ve belge fotoğrafları seçmek için fotoğraf erişimi gerekir.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
