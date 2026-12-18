@@ -188,10 +188,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () async {
-                  if (newPassCtrl.text.isEmpty || newPassCtrl.text.length < 6) {
+                  if (newPassCtrl.text.isEmpty || newPassCtrl.text.length < 8) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
                       const SnackBar(
-                        content: Text('Şifre en az 6 karakter olmalı!'),
+                        content: Text('Şifre en az 8 karakter olmalı!'),
                         backgroundColor: Colors.orange,
                         behavior: SnackBarBehavior.floating,
                       ),

@@ -40,7 +40,7 @@ module.exports = function installReset(app, prisma, env = process.env) {
     const entry = pending.get(email);
     if (!entry || entry.until <= Date.now() || entry.attempts <= 0) return res.sendStatus(400);
     entry.attempts--;
-    if (code !== entry.code || typeof newPassword !== 'string' || newPassword.length < 6)
+    if (code !== entry.code || typeof newPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword)>72)
       return res.sendStatus(400);
     pending.delete(email);
     const password = await bcrypt.hash(newPassword, 12);

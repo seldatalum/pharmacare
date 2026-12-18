@@ -13,8 +13,15 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const prisma = new PrismaClient();
 
+app.disable('x-powered-by');
+app.use('/api', (req,res,next)=>{
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  next();
+});
 app.use(cors());
 app.use(express.json());
+const throttle=require('./middleware/throttle');
+app.post(['/api/v1/auth/login','/api/v1/auth/register','/api/v1/auth/change-password','/api/v1/auth/forgot-password','/api/v1/auth/reset-password'],throttle(25));
 app.use("/api/v1/care", auth, require("./routes/care"));
 app.use("/api/v1/assistant", auth, require("./routes/assistant"));
 
@@ -31,26 +38,13 @@ app.get('/health', (req, res) => {
 
 require('./services/reset')(app, prisma);
 
-app.post('/api/v1/auth/change-password', async (req, res) => {
+app.post('/api/v1/auth/change-password', auth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    const authHeader = req.headers['authorization'];
-
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ success: false, message: 'Token gerekli' });
-    }
-
-    const token = authHeader.split(' ')[1];
-    const jwt = require('jsonwebtoken');
-
-    let decoded;
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (e) {
-      return res.status(401).json({ success: false, message: 'Geçersiz token' });
-    }
-
-    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
+        newPassword.length < 8 || Buffer.byteLength(newPassword)>72)
+      return res.status(400).json({message:'Yeni şifre en az 8 karakter, en çok 72 bayt olmalı.'});
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
     if (!user) {
       return res.status(404).json({ success: false, message: 'Kullanıcı bulunamadı' });
     }
@@ -65,7 +59,7 @@ app.post('/api/v1/auth/change-password', async (req, res) => {
     // ✅ Yeni şifreyi hashle ve kaydet
     const hashedPassword = await bcrypt.hash(newPassword, 12);
     await prisma.user.update({
-      where: { id: decoded.userId },
+      where: { id: req.userId },
       data: { password: hashedPassword }
     });
 

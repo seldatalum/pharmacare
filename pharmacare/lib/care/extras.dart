@@ -34,6 +34,38 @@ extension Extras on _Care {
   String unit(RowData m) => link == 0
       ? prefs.getString('pc.unit.$uid.${m["id"]}') ?? 'birim'
       : 'birim';
+  Future<void> widgetHelp() async {
+    String state = 'unknown';
+    try {
+      state = await widgetChannel.invokeMethod<String>('status') ?? state;
+    } catch (_) {}
+    if (!mounted) return;
+    final ready = state == 'ready';
+    await sheet<void>(
+        context,
+        lang('Ana ekran widget’ı', 'Home Screen widget'),
+        (c, u) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              bold(ready
+                  ? lang('Paylaşım altyapısı hazır', 'Sharing is ready')
+                  : state == 'missing'
+                      ? lang(
+                          'Widget eklentisi kurulu değil', 'Extension missing')
+                      : state == 'group'
+                          ? lang('Ortak App Group bulunamadı',
+                              'Shared App Group missing')
+                          : lang('Durum okunamadı', 'Status unavailable')),
+              gap,
+              note(ready
+                  ? lang(
+                      'Paylaşımı aç. iPhone ana ekranına basılı tutup Düzenle → Widget Ekle → PharmaCare seç. Yalnızca kendi günlük sayılarının son özeti görünür.',
+                      'Enable sharing, then long press the Home Screen → Edit → Add Widget → PharmaCare. Only your latest personal daily counts appear.')
+                  : lang(
+                      'Mac’te Widget.sh çalıştır. Runner ve PharmaWidget için aynı App Group ile imzala ve uygulamayı yeniden yükle.',
+                      'Run Widget.sh on Mac. Sign Runner and PharmaWidget with the same App Group and reinstall.'))
+            ]));
+  }
+
   Future<void> updateWidget() async {
     if (!Platform.isIOS) return;
     try {
@@ -51,7 +83,7 @@ extension Extras on _Care {
       if (configured != true && prefs.getBool('widget.$uid') == true) {
         await prefs.setBool('widget.$uid', false);
         edit(() {});
-        say('Widget için Xcode’da App Groups kurulumu gerekiyor.');
+        if (mounted) await widgetHelp();
       }
     } catch (_) {}
   }

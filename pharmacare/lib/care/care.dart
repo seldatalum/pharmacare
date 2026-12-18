@@ -263,9 +263,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
       }
       if (!busy &&
           ++poll % 45 == 0 &&
-          (offline ||
-              waitingCount > 0 ||
-              links.any((l) => l['approved'] == true || l['ownerId'] == uid)) &&
+          (offline || waitingCount > 0 || links.isNotEmpty) &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)
         refresh();
     });

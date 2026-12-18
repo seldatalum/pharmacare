@@ -19,7 +19,7 @@ const info={id:true,name:true};
 router.get('/state', async(req,res)=>{
  const userId=req.userId;
  const shared=Number(req.query.link||0);
- if(!Number.isInteger(shared))return bad(res);
+ if(req.query.link!==undefined && !integer(shared,1,2147483647))return bad(res);
  let owner=userId,scope={};
  if(shared){
    const access=await db.careLink.findFirst({where:{id:shared,viewerId:userId,approved:true}});
@@ -31,7 +31,10 @@ router.get('/state', async(req,res)=>{
    shared?[]:db.familyMember.findMany({where:{userId},select:{...info,relation:true},orderBy:{id:'asc'}}),
    db.userMedication.findMany({where:{userId:owner,...scope},include:{
      medication:true,reminders:{include:{doseLogs:{select:{status:true,day:true,loggedAt:true,snoozeUntil:true,amount:true},orderBy:{loggedAt:'desc'}}},orderBy:{time:'asc'}}},orderBy:{id:'desc'}}),
-   shared?[]:db.careLink.findMany({where:{OR:[{ownerId:userId},{viewerId:userId}]},
+   shared?[]:db.careLink.findMany({where:{AND:[
+     {OR:[{ownerId:userId},{viewerId:userId}]},
+     {OR:[{approved:true},{expires:{gt:new Date()}}]}
+   ]},orderBy:{id:'desc'},
      select:{id:true,ownerId:true,viewerId:true,approved:true,expires:true,alerts:true,familyId:true,
        owner:{select:info},viewer:{select:{...info,email:true}},family:{select:info}}})
  ]);
@@ -39,32 +42,51 @@ router.get('/state', async(req,res)=>{
     ...(shared?{id:m.id,name:m.name,form:m.form,dosage:m.dosage,stockCount:m.stockCount,stockThreshold:m.stockThreshold}:m),
     profile:familyMemberId||0,reminders
  }));
- res.set('Cache-Control','no-store').json({members,meds,links,mail:!!mail,ai:!!env.GROQ_API_KEY});
+ res.set('Cache-Control','no-store').json({members,meds,links:links.map(l=>l.approved||l.ownerId===userId?l:
+   {...l,family:null,familyId:null,owner:{id:l.ownerId,name:'Davet'}}),mail:!!mail,ai:!!env.GROQ_API_KEY});
 });
-router.post('/invite',async(req,res)=>{
- const familyId=req.body.profile||null,ownerId=req.userId;
+router.post('/invite',require('../middleware/throttle')(6),async(req,res)=>{
+ const familyId=req.body?.profile===0?null:req.body?.profile,ownerId=req.userId;
+ if(familyId===undefined)return bad(res);
  if(!await familyOk(familyId,ownerId))return bad(res);
  const code=randomBytes(8).toString('hex').toUpperCase();
- await db.careLink.deleteMany({where:{ownerId,familyId,approved:false,viewerId:null}});
+ await db.careLink.deleteMany({where:{ownerId,approved:false,OR:[{familyId,viewerId:null},{expires:{lte:new Date()}}]}});
  await db.careLink.create({data:{ownerId,familyId,invite:digest(code),expires:new Date(Date.now()+900000)}});
  res.json({code});
 });
-router.post('/join',async(req,res)=>{
- const code=String(req.body.code||'').trim().toUpperCase();
- const r=await db.careLink.updateMany({where:{invite:digest(code),ownerId:{not:req.userId},expires:{gt:new Date()},viewerId:null},
- data:{viewerId:req.userId,invite:null}});
+router.post('/join',require('../middleware/throttle')(12),async(req,res)=>{
+ if(typeof req.body?.code!=='string')return bad(res);
+ const code=req.body.code.replace(/[\s-]/g,'').toUpperCase();
+ if(!/^[A-F0-9]{16}$/.test(code))return bad(res,'Davet kodunu kontrol edin.');
+ const invite=digest(code), viewerId=req.userId;
+ const r=await db.$transaction(async tx=>{
+   const link=await tx.careLink.findUnique({where:{invite}});
+   if(!link || link.ownerId===viewerId)return {count:0};
+   // Serialize simultaneous attempts by this viewer, including different codes.
+   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${viewerId} FOR UPDATE`;
+   const now=new Date();
+   const duplicate=await tx.careLink.findFirst({where:{
+     viewerId,ownerId:link.ownerId,familyId:link.familyId,
+     OR:[{approved:true},{expires:{gt:now}}]
+   }});
+   if(duplicate)return {count:0};
+   return tx.careLink.updateMany({where:{invite,expires:{gt:now},viewerId:null,approved:false},
+     data:{viewerId,invite:null}});
+ });
  if(!r.count)return bad(res,'Davet geçersiz, kullanılmış veya süresi dolmuş.');
  res.json({ok:true});
 });
 router.patch('/links/:id',async(req,res)=>{
  const id=Number(req.params.id);
- const r=await db.careLink.updateMany({where:{id,ownerId:req.userId,viewerId:{not:null}},
- data:{approved:true,alerts:req.body.alerts===true}});
+ if(!integer(id,1,2147483647))return bad(res);
+ const r=await db.careLink.updateMany({where:{id,ownerId:req.userId,viewerId:{not:null},OR:[{approved:true},{expires:{gt:new Date()}}]},
+ data:{approved:true,alerts:req.body?.alerts===true}});
  if(!r.count)return res.sendStatus(404);
  res.json({ok:true});
 });
 router.delete('/links/:id',async(req,res)=>{
  const id=Number(req.params.id);
+ if(!integer(id,1,2147483647))return bad(res);
  const r=await db.careLink.deleteMany({where:{id,OR:[{ownerId:req.userId},{viewerId:req.userId}]}});
  if(!r.count)return res.sendStatus(404);
  res.json({ok:true});

@@ -103,6 +103,7 @@ extension People on _Care {
     if (!await confirm(context, '$person için davet oluştur?',
         'Davet kodu 15 dakika ve tek kullanım için geçerli. Paylaşımdan önce kişinin iznini al. Bağlantıyı ayrıca onaylaman gerekir.',
         label: lang('Kod oluştur', 'Create code'))) return;
+    final deadline = DateTime.now().add(const Duration(minutes: 15));
     String? code;
     final ok = await run(() async {
       code = (await api.post('/care/invite', data: {'profile': profile}))
@@ -113,12 +114,23 @@ extension People on _Care {
           context,
           lang('Davet kodu', 'Invite code'),
           (c, u) => Column(children: [
+                StreamBuilder<int>(
+                    stream:
+                        Stream.periodic(const Duration(seconds: 1), (i) => i),
+                    builder: (context, _) {
+                      final seconds =
+                          deadline.difference(DateTime.now()).inSeconds;
+                      return bold(seconds <= 0
+                          ? lang('Süre doldu', 'Expired')
+                          : "${lang('Onay için kalan süre', 'Time to approve')} · ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}");
+                    }),
+                gap,
                 SelectableText(code!,
                     style: const TextStyle(
                         fontWeight: FontWeight.w900, fontSize: 22)),
                 gap,
                 note(
-                    'Kodu yalnızca güvendiğin kişiye ilet. Kişi katıldıktan sonra Aile sekmesinden kimliğini doğrula.'),
+                    'Kodu yalnızca güvendiğin kişiye ilet. İsteği süre dolmadan Aile sekmesinden onayla. Yeni kod önceki kullanılmamış kodu iptal eder.'),
                 gap,
                 FilledButton.icon(
                     onPressed: () {
@@ -144,13 +156,21 @@ extension People on _Care {
                   onPressed: () => Navigator.pop(c, true),
                   child: Text(lang('İstek gönder', 'Send request')))
             ]));
-    if (ok == true)
-      await run(() => api.post('/care/join', data: {'code': code.text.trim()}),
-          message: 'İstek gönderildi. Profil sahibinin onayı gerekiyor.');
+    if (ok != true) return;
+    final value = code.text.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    if (!RegExp(r'^[0-9A-F]{16}$').hasMatch(value)) {
+      say(lang('16 karakterli davet kodunu kontrol et.',
+          'Check your 16-character code.'));
+      return;
+    }
+    await run(() => api.post('/care/join', data: {'code': value}),
+        message: lang('İstek gönderildi. Profil sahibinin onayı gerekiyor.',
+            'Request sent. Waiting for approval.'));
   }
 
   Widget linkRow(RowData l) {
     final owner = l['ownerId'] == uid, active = l['approved'] == true;
+    final left = DateTime.parse(l['expires']).difference(now).inSeconds;
     final member = l['family']?['name'] ??
         (owner ? lang('Kendim', 'Me') : l['owner']['name']);
     final title = owner ? (l['viewer']?['name'] ?? 'Kod oluşturuldu') : member;
@@ -158,11 +178,33 @@ extension People on _Care {
     return panel(
         _rose,
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          bold(title),
-          note(owner
-              ? "$member · ${l['viewer']?['email'] ?? (DateTime.parse(l['expires']).isBefore(now) ? 'Kod süresi doldu' : 'Kod beklemede')}"
-              : "${l['owner']['name']} • ${active ? lang('Salt okunur', 'Read only') : lang('Onay bekliyor', 'Awaiting approval')}"),
-          if (owner && l['viewerId'] != null && !active)
+          Row(children: [
+            Icon(
+                active
+                    ? Icons.verified_user_outlined
+                    : Icons.hourglass_top_rounded,
+                color: active ? _jade : _rose),
+            const SizedBox(width: 10),
+            Expanded(
+                child: bold(!owner && !active
+                    ? lang('Gönderilen istek', 'Sent request')
+                    : title))
+          ]),
+          if (!active)
+            note(left <= 0
+                ? lang('Süre doldu', 'Expired')
+                : lang('Onay süresi · ${(left / 60).ceil()} dk kaldı',
+                    'Approval · ${(left / 60).ceil()} min left')),
+          if (active)
+            note(owner
+                ? lang('Paylaştığım profil · Salt okunur',
+                    'Shared by me · Read only')
+                : lang('Bana açılan profil', 'Shared with me')),
+          if (owner || active)
+            note(owner
+                ? "$member · ${l['viewer']?['email'] ?? (DateTime.parse(l['expires']).isBefore(now) ? 'Kod süresi doldu' : 'Kod beklemede')}"
+                : "${l['owner']['name']} • ${active ? lang('Salt okunur', 'Read only') : lang('Onay bekliyor', 'Awaiting approval')}"),
+          if (owner && l['viewerId'] != null && !active && left > 0)
             FilledButton(
                 onPressed: () async {
                   if (await confirm(context, '$member profilini paylaş?',
@@ -249,15 +291,23 @@ extension People on _Care {
               gap,
               if (link == 0)
                 FilledButton.icon(
-                    onPressed: invite,
+                    onPressed: offline ? null : invite,
                     icon: const Icon(Icons.person_add_alt_1),
                     label: Text('$person için davet oluştur')),
               gap,
               OutlinedButton(
-                  onPressed: join,
+                  onPressed: offline ? null : join,
                   child: Text(lang('Davet kodu gir', 'Enter invite code')))
             ])),
-        ...links.map(linkRow)
+        if (offline)
+          note(lang('Paylaşım yönetimi için sunucuya bağlan.',
+              'Connect to manage sharing.')),
+        if (links.any((l) => l['approved'] != true))
+          section(lang('Bekleyen davetler', 'Pending invitations')),
+        ...links.where((l) => l['approved'] != true).map(linkRow),
+        if (links.any((l) => l['approved'] == true))
+          section(lang('Etkin paylaşımlar', 'Active shares')),
+        ...links.where((l) => l['approved'] == true).map(linkRow)
       ];
   List<Widget> profilePage() => [
         Center(child: GestureDetector(onTap: editMe, child: avatar(49))),
@@ -357,6 +407,12 @@ extension People on _Care {
                       edit(() {});
                       await updateWidget();
                     }),
+              if (Platform.isIOS)
+                TextButton.icon(
+                    onPressed: widgetHelp,
+                    icon: const Icon(Icons.widgets_outlined),
+                    label: Text(lang('Widget kurulumu ve durum',
+                        'Widget setup and status'))),
               note('PharmaCare 2.1.0 • 3')
             ])),
         section(lang('Hatırlatmalar', 'Reminders')),

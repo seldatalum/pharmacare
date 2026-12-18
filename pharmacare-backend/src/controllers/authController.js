@@ -15,8 +15,10 @@ const register = async (req, res) => {
   try {
     const { name, email, password, birthDate, gender } = req.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: 'Ad, email ve şifre gerekli' });
+    if (typeof name!=='string'||!name.trim()||name.length>100||
+        typeof email!=='string'||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||
+        typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72) {
+      return res.status(400).json({ message: 'Ad, geçerli e-posta ve en az 8 karakter (en fazla 72 bayt) şifre gerekli' });
     }
 
     const existingUser = await prisma.user.findUnique({ where: { email } });
@@ -47,7 +49,7 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email!=='string'||!email||typeof password!=='string'||!password) {
       return res.status(400).json({ message: 'Email ve şifre gerekli' });
     }
 

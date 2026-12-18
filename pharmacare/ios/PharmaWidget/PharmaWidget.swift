@@ -14,16 +14,19 @@ struct Provider: TimelineProvider {
       return Summary(date: date, counts: nil)
     }
     let group = "group." + String(bundle.dropLast(suffix.count)) + ".care"
+    guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil else {
+      return Summary(date: date, counts: nil)
+    }
     let data = UserDefaults(suiteName: group)?.dictionary(forKey: "summary")
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_US_POSIX")
     f.dateFormat = "yyyy-MM-dd"
     return Summary(date: date, counts: (data?["day"] as? String) == f.string(from: date) ? data : nil)
   }
-  func getSnapshot(in context: Context, completion: @escaping (Summary) -> Void) { completion(entry()) }
+  func getSnapshot(in context: Context, completion: @escaping (Summary) -> Void) { completion(context.isPreview ? placeholder(in: context) : entry()) }
   func getTimeline(in context: Context, completion: @escaping (Timeline<Summary>) -> Void) {
     let current = entry()
-    let midnight = Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: 1, to: current.date)!)
+    let midnight = Calendar.current.dateInterval(of: .day, for: current.date)?.end ?? current.date.addingTimeInterval(3600)
     completion(Timeline(entries: [current, Summary(date: midnight, counts: nil)], policy: .after(midnight)))
   }
 }
@@ -43,6 +46,7 @@ struct SummaryView: View {
         Text((data["en"] as? Bool == true) ? "Today · recorded" : "Bugün · kayıtlı").font(.caption2)
       } else {
         Text("Planı aç · Open").font(.footnote)
+        Text("Profil → Widget").font(.footnote)
       }
     }.foregroundColor(.white).privacySensitive()
   }

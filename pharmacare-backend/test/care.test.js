@@ -9,6 +9,7 @@ test('Concurrent dose, stock, scope, consent, revocation and schedule', {skip:!p
   async function api(key,path,body,method=body?'POST':'GET',status=200){
     const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/v1/'+path,{
       method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+    assert.equal(r.headers.get('cache-control'),'no-store');
     assert.equal(r.status,status,path+' '+await r.clone().text());
     return r.headers.get('content-type')?.includes('json')?r.json():null;
   }
@@ -33,15 +34,43 @@ test('Concurrent dose, stock, scope, consent, revocation and schedule', {skip:!p
   const item=(await api(a,'care/state')).meds[0];
   assert.equal(item.stockCount,1);assert.equal(item.reminders[0].doseLogs.length,1);
   const invite=await api(a,'care/invite',{profile});
-  await api(b,'care/join',invite);
+  await api(a,'care/join',invite,'POST',400);
+  await api(b,'care/join',{code:invite.code.toLowerCase().match(/.{4}/g).join('-')});
+  assert.equal((await api(b,'care/state')).links[0].family,null);
   await api(c,'care/join',invite,'POST',400);
   const id=(await api(b,'care/state')).links[0].id;
   const path='care/state?link='+id;
   await api(b,path,null,'GET',403);
   await api(b,'care/links/'+id,{alerts:true},'PATCH',404);
   await api(a,'care/links/'+id,{alerts:true},'PATCH');
-  assert.equal((await api(b,path)).meds.length,1);
+  const view=await api(b,path);
+  assert.deepEqual(view.meds.map(m=>m.id),[medicationId]);
+  assert.deepEqual(view.members,[]);
+  assert.equal(view.meds[0].barcode,undefined);
+  await api(b,'care/dose/'+x.id,{day,status:'taken'},'POST',404);
+  await api(c,'care/links/'+id,null,'DELETE',404);
+  await api(b,'care/join',await api(a,'care/invite',{profile}),'POST',400);
   await api(c,path,null,'GET',403);
   await api(a,'care/links/'+id,null,'DELETE');
   await api(b,path,null,'GET',403);
+  const prisma = new (require('@prisma/client').PrismaClient)();
+  t.after(()=>prisma.$disconnect());
+  async function request(){
+    await api(b,'care/join',await api(a,'care/invite',{profile}));
+    return (await api(b,'care/state')).links[0].id;
+  }
+  const stale=await request();
+  await prisma.careLink.update({where:{id:stale},data:{expires:new Date(0)}});
+  await api(a,'care/links/'+stale,{alerts:false},'PATCH',404);
+  assert.deepEqual((await api(b,'care/state')).links,[]);
+  const fresh=await request();
+  await api(a,'care/links/'+fresh,{alerts:false},'PATCH');
+  await prisma.careLink.update({where:{id:fresh},data:{expires:new Date(0)}});
+  await api(b,'care/state?link='+fresh);
+  await api(b,'care/links/'+fresh,null,'DELETE');
+  await api(b,'care/state?link='+fresh,null,'GET',403);
+  await api(a,'family/'+profile,null,'DELETE',409);
+  await api('invalid','care/state',null,'GET',401);
+  await api('','auth/login',{email:{},password:'test'},'POST',400);
+  for(let i=0;i<12;i++) await api(c,'care/join',{code:'bad'},'POST',i===11?429:400);
 });
