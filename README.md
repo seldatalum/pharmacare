@@ -1,49 +1,53 @@
-# PharmaCare | İlaç hatırlatıcı
+# PharmaCare
 
-PharmaCare, kişisel ilaç takibini ve aile üyelerinin hatırlatıcılarını tek uygulamada yönetmek için geliştirilmiş bir mühendislik tasarımı projesidir. Flutter uygulaması, Node.js API üzerinden kendi PostgreSQL veritabanınıza bağlanır.
+**İlaç hatırlatma, stok ve aile takibi • v2.1.0**
 
-## Neler yapabilirsiniz?
+PharmaCare, günlük ilaç planını tek bir zaman çizelgesinde gösteren bir mühendislik tasarımı projesidir. Kullanıcı bir dozu kaydettiğinde stok güncellenir. Bağlantı kesilirse uygulama son planı cihazdan açar ve bekleyen doz kayıtlarını bağlantı geri geldiğinde sunucuya iletir.
 
-- Kendiniz ve aile üyeleriniz için ayrı ilaç listeleri oluşturun.
-- İlacı elle ekleyin veya barkodla arayın. Gün, saat ve miktar seçerek hatırlatıcı oluşturun.
-- Dozları kaydedin, kalan stoğu izleyin ve PDF raporu alın.
+[Flutter kurulumu](pharmacare/README.md) · [API ve PostgreSQL](pharmacare-backend/README.md) · [Sürüm notları](https://github.com/seldatalum/pharmacare/releases/tag/v2.1.0)
 
-Uygulama bir eğitim prototipidir. Testlerde örnek veri kullanın. Doz ve kullanım planını kendi reçetenize göre girin. Bir uyarının görünmemesi ilaçların birlikte güvenli olduğu anlamına gelmez.
+## Uygulamada bir gün
 
-## Kurulum sırası
+| Ekran | Yapılabilecekler |
+| --- | --- |
+| **Bugün** | Günlük ilerlemeyi, geciken kayıtları ve sıradaki hatırlatmayı görün. Aldım, Ertele veya Atladım seçin. |
+| **Dolap** | Barkodla ürün arayın, kutu fotoğrafı ekleyin, stok ve son kullanma tarihlerini izleyin. |
+| **Rapor** | İlaç ve tarih aralığı seçin. Alınan, atlanan ve yanıtsız dozları karşılaştırıp PDF oluşturun. |
+| **Aile** | Kişiye özel profiller oluşturun. Seçilen planı onayladığınız bir bakım verenle paylaşın. |
+| **Profil** | Tema, yazı boyutu, basit görünüm, bildirim sesi ve iPhone widget paylaşımını ayarlayın. |
 
-| Adım | Rehber | Beklenen sonuç |
-| --- | --- | --- |
-| 1 | [API ve PostgreSQL](pharmacare-backend/README.md) | Yerel sunucuda `GET /health` isteği `OK` döndürür. |
-| 2 | [Flutter ve cihaz ayarları](pharmacare/README.md) | Uygulama kendi API adresinizle açılır. |
-| 3 | Kayıt ve bildirim denemesi | Deneme hesabı açın, bildirim izni verin ve birkaç dakika sonrası için örnek hatırlatıcı ekleyin. |
+**PharmaCare Asistan** kutudaki metni kamerayla okur, seslendirir ve Türkçe bir cümleden saat taslağı çıkarabilir. “Her sabah saat 9'da ve akşam 8'de hatırlat” ifadesi için 09.00 ve 20.00 saatlerini kontrol edip onaylayın. Plan kullanıcı onayından sonra kaydedilir.
 
-Her kurulum kendi sunucusunu ve veritabanını kullanır. Ortak hesap veya hazır sunucu yoktur. Temel takip için Groq, SMTP ve harici ilaç sorguları gerekmez.
+## Mimari
 
-## Veri akışı ve gizlilik
-
-- Hesaplar ve takip kayıtları yapılandırdığınız PostgreSQL sunucusunda tutulur. Bildirimler cihazda zamanlanır.
-- Groq ile saat çözümleme ve metin sadeleştirme onaydan sonra ilgili metni Groq’a gönderir. Groq etkinse form önerisi düğmesi ürün adını Groq’a iletir. Harici sorgular açılırsa barkod veya ilaç adı openFDA’ya, metinler çeviri için Google’a gidebilir.
-- SMTP şifre yenileme ve izinli bakım veren bildirimleri için kullanılır. Gerçek anahtarları sunucudaki `.env` dosyasında tutun. Mobil uygulamaya anahtar eklemeyin.
-- Kişisel yapılandırmaları, raporları ve veritabanı yedeklerini paylaşmayın. Commit öncesinde `git diff --cached` ile değişiklikleri inceleyin.
-
-## PharmaCare 2
-
-Bugün sekmesinde bir profil seçin. İlerleme halkası, sıradaki doz, takvim ve zaman çizelgesi seçilen kişiye aittir. Profil üzerinden açık veya koyu tema, büyük yazı ve azaltılmış hareket ayarlanabilir.
-
-- **Dolap** bölümünde barkod, kamera ve elle giriş kullanılabilir. Belgeler ve kutu fotoğrafları bu cihazdaki uygulama klasöründe tutulur. Profil paylaşımı ekleri içermez. Uygulama silindiğinde yerel ekler kaybolabilir.
-- **Plan ekle** alanında “Her sabah saat 9'da ve akşam 8'de ilacımı hatırlat” ifadesi 09.00 ve 20.00 taslağını verir. Gün ve stok miktarını kontrol edip planı onaylayın. Türkçe çözümleyici cihazda çalışır. İsteğe bağlı Groq işlemi yalnızca açıkça yazılmış saatleri çıkarmak içindir.
-- **Rapor** bölümünden dönem, uyum, yanıtsız saatler ve PDF çıktısına ulaşılır. Geçmiş özeti kayıtlar üzerinden hesaplanır. Kayıt olmayan saatler ilacın kesinlikle alınmadığını göstermez.
-- **Aile** bölümünde önce paylaşılacak kişiyi seçin. Kod 15 dakika geçerli ve tek kullanımlıktır. Karşı hesap kodu girdikten sonra kimliğini ayrıca teyit edip erişimi onaylayın. Erişim salt okunurdur. Paylaşımı iptal etmek gelecekteki sorguları engeller. Daha önce görülen veya dışa aktarılan bilgiler geri alınamaz. İki cihaz aynı API’ye erişmelidir.
-- **Rehber** bölümünde kamera, Türkçe seslendirme ve kaynak bağlantıları bulunur. Sınırlı soru kümesi [NHS parasetamol](https://www.nhs.uk/medicines/paracetamol-for-adults/) ve [NHS ibuprofen](https://www.nhs.uk/medicines/ibuprofen-for-adults/) yetişkin bilgi sayfalarına dayanır. Kutu eşlemesini elle doğrulayın. Prospektüs özeti hata yapabilir. Kişisel metin göndermeyin. Uygulama doz, tedavi veya etkileşim kararı için kullanılmamalıdır.
-
-## Yükseltmeye devam etme
-
-Mac kurucusu çalışma kopyasındaki takip edilen kaynakları ve yerel PostgreSQL veritabanını ev klasörünün altında ayrı bir dizine yedekler. Gizli yapılandırmalar, cihaz belgeleri ve takip edilmeyen dosyalar yedeğe girmez. Kurucu eski iOS kilit dosyasını yamayla kaldırır. CocoaPods yeni bağımlılıkları çözüp dosyayı yeniden üretir. Yamadan sonra araç kurulumu kesilirse sorunu düzelterek proje kökünde çalıştırın.
-
-```bash
-(cd pharmacare && flutter pub get && cd ios && pod install --repo-update)
-(cd pharmacare-backend && npm ci && npm run db:upgrade)
+```mermaid
+flowchart LR
+  A[Flutter • iOS ve Android] <-->|REST / JWT| B[Node.js • Express]
+  B <-->|Prisma| C[(PostgreSQL)]
+  A <--> D[Cihazdaki plan ve bekleyen kayıtlar]
+  A --> E[Yerel bildirimler]
+  A --> F[iOS WidgetKit]
+  B -.-> G[İsteğe bağlı Groq ve SMTP]
 ```
 
-Veritabanı uyumsuzluğu varsa sıfırlamayın. Yedek dosyasını Git dışında saklayın. Yükseltmeden sonra eski sunucuyu çalıştırmayın.
+## İlk çalıştırma
+
+1. [Backend rehberi](pharmacare-backend/README.md) ile boş bir PostgreSQL veritabanı hazırlayın ve API’yi başlatın.
+2. [Mobil rehber](pharmacare/README.md) ile kendi API adresinizi tanımlayın. İlk giriş ve ilk eşitleme sırasında sunucu açık olmalı.
+3. Deneme hesabı oluşturun. Örnek bir ürün ve birkaç dakika sonrası için bir hatırlatma ekleyin. Kaydı işaretleyip stok değişimini kontrol edin.
+
+Her kurulum kendi sunucusunu kullanır. Temel takip için Groq ve SMTP gerekmez.
+
+## Bağlantı kesilirse
+
+- **Kişisel plan** son başarılı eşitlemeden sonra cihazdan görüntülenebilir. Bekleyen işlemleri sunucuya bağlandıktan sonra yenileyerek kontrol edin.
+- **Bakım veren erişimi** her iki hesabın aynı API’ye ulaşmasını gerektirir. Tek kullanımlık kodu yalnızca güvendiğiniz kişiyle paylaşın. Profil sahibi 15 dakika içinde onay verir. Erişim salt okunurdur ve iki taraf da sonlandırabilir.
+- **iPhone widget’ı** paylaşım açıldığında kişisel planın son güncel günlük sayılarını gösterir. İlaç adları, fotoğraflar ve bakım veren profilleri widget’a gönderilmez.
+
+## Gizlilik ve kapsam
+
+Bu eğitim prototipini örnek verilerle deneyin. OCR ve metin özetleri hata içerebilir. Uygulama doz, tedavi veya ilaç etkileşimi kararı vermez. Raporda yanıtsız kalan kayıtlar ayrıca gösterilir.
+
+Fotoğraflar ve belgeler cihazda kalır. Groq etkinleştirilirse ilgili metin veya ürün adı harici servise iletilebilir. Harici ürün sorguları açıldığında openFDA ve Google çeviri servisleri kullanılabilir. Kişisel sağlık bilgilerini bu servislere göndermeyin.
+
+Yerel ayarları, imzalama bilgilerini, raporları ve veritabanı yedeklerini depoya eklemeyin. Uzak bağlantılarda HTTPS kullanın.

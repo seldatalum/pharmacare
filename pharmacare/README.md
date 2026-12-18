@@ -1,10 +1,10 @@
-# PharmaCare mobil uygulaması
+# PharmaCare mobil uygulaması · 2.1.0
 
 [Proje ana sayfası](../README.md) · [API kurulumu](../pharmacare-backend/README.md)
 
 Önce API’yi başlatın. Flutter, Android için Android SDK ve JDK 17, iOS için macOS, Xcode ve CocoaPods gerekir. Geliştirme ortamı Flutter 3.50 ve Dart 3.14 kullanır. iOS alt sınırı 15.5 sürümüdür.
 
-## Yerel bağlantı
+## 1. Yerel bağlantı
 
 Bu klasörde çalıştırın.
 
@@ -26,7 +26,7 @@ flutter devices
 
 Fiziksel cihazda sunucunun `HOST=0.0.0.0` ayarıyla başlatıldığından emin olun. Mac Wi-Fi adresi için `ipconfig getifaddr en0` deneyin. Telefon tarayıcısında aynı sunucunun `/health` yolunu açın. Yerel ağ izni istenirse onaylayın. HTTP’yi yalnızca güvenilir geliştirme ağında örnek verilerle kullanın. Dağıtım için HTTPS gerekir.
 
-## iPhone imzalama
+## 2. iPhone ve WidgetKit
 
 Gerçek cihazda kendi Apple takım kimliğinizi ve benzersiz uygulama kimliğinizi `ios/Flutter/Signing.local.xcconfig` içine yazın. Aşağıdaki yer tutucuları değiştirin. Simülatörde bu adımı atlayın.
 
@@ -37,7 +37,22 @@ PHARMACARE_BUNDLE_ID = com.example.yourapp
 
 Xcode’da Apple hesabınızı tanımlayın. Gerekirse `open ios/Runner.xcworkspace` ile Runner imzalama ayarlarını kontrol edin. Xcode’un proje dosyasına yazdığı kişisel değişiklikleri commit etmeyin.
 
-## Çalıştırma
+```bash
+(cd ios && pod install)
+open ios/Runner.xcworkspace
+```
+
+**Runner** ve **PharmaWidget** hedefleri projeye dahildir. Signing & Capabilities altında iki hedef için aynı takımı ve aynı App Group’u kullanın.
+
+| Ayar | Değer |
+| --- | --- |
+| Ana uygulama | `$(PHARMACARE_BUNDLE_ID)` |
+| Widget | `$(PHARMACARE_BUNDLE_ID).PharmaWidget` |
+| İki hedefin ortak grubu | `group.$(PHARMACARE_BUNDLE_ID).care` |
+
+Apple hesabında grubu oluştururken değişkenin yerine ana uygulamanın gerçek kimliğini yazın. Projede değişkenleri koruyun. Ortak grup için takım yetkisi gerekir. Telefonda **Profil → Widget kurulumu ve durum** bölümünü kontrol edin, paylaşımı açın ve iPhone ana ekranından PharmaCare widget’ını ekleyin. Gece yarısından sonra yeni günlük özeti almak için uygulamayı açın.
+
+## 3. Çalıştırma
 
 ```bash
 flutter run --dart-define-from-file=config.local.json
@@ -57,6 +72,16 @@ iOS için `flutter pub get` sonrasında `(cd ios && pod install --repo-update)` 
 4. Test için 31 gün sonra sona erecek örnek ürün girin. İlk uyarı ertesi gün saat 10.00 için planlanır. Diğer eşikler 15 ve 7 gündür.
 5. İki test hesabıyla daveti kabul edin. Onaydan önce ve iptalden sonra profili yenileyerek erişimi sınayın. PDF çıktısını yalnızca örnek kayıtlarla deneyin.
 
-Uygulama önümüzdeki 60 günlük planı tarar ve son kullanma uyarıları dahil en yakın 60 bildirimi sıralar. Uygulamayı düzenli açıp yenileyin. Yanıtsız bir doz için en fazla bir ek uyarı vardır. Arka plan işlemi geçerli oturum ve bağlantı gerektirir. İşlem başarısızsa uygulamadan kaydı kontrol edin. Cihazın güç ve izin ayarları teslimatı etkileyebilir. Saatler Türkiye saat dilimi varsayımıyla tasarlanmıştır. Kilit ekranında ilaç ve profil adı görünebilir.
+Uygulama 60 günlük planı tarar. Ana hatırlatmaları önceliklendirerek en fazla 60 bildirim planlar. Uygulamayı düzenli açıp yenileyin. Yanıtsız bir doz için en fazla bir ek uyarı vardır. Arka plan işlemi geçerli oturum ve bağlantı gerektirir. İşlem başarısızsa uygulamadan kaydı kontrol edin. Cihazın güç ve izin ayarları teslimatı etkileyebilir. Saatler Türkiye saat dilimi varsayımıyla tasarlanmıştır. Kilit ekranında ilaç ve profil adı görünebilir.
 
 Otomatik kontroller için `flutter test` çalıştırın. Kamera, OCR, Türkçe ses, biyometri ve bildirimleri fiziksel cihazda ayrıca kontrol edin.
+
+## Çevrimdışı kullanım ve oturum
+
+İlk eşitlemeden sonra sunucuyu kapatıp uygulamayı yeniden açın. Örnek bir dozu işaretleyin. Sunucuyu başlatıp yenileyin ve stoktan tek kez düşüldüğünü kontrol edin. Uzak paylaşımlar çevrimdışı saklanmaz. Çıkıştan önce bekleyen kayıtları eşitleyin. Çıkış onayında yalnızca e-posta adresini hatırlatabilirsiniz.
+
+## Bağlantı sorunları
+
+- Fiziksel telefonda 127.0.0.1 telefonun kendisidir. Bilgisayarın yerel IP adresini kullanın.
+- Safari’de /health çalışıyor ancak giriş yapılamıyorsa iOS Ayarlar → Gizlilik ve Güvenlik → Yerel Ağ bölümünde PharmaCare iznine bakın. Uygulamayı yerel yapılandırma dosyasıyla yeniden derleyin.
+- Paylaşılan plan açılmıyorsa iki hesabın aynı sunucuya bağlı olduğunu ve isteğin onaylandığını kontrol edin.

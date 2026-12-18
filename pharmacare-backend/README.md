@@ -1,4 +1,4 @@
-# PharmaCare API
+# PharmaCare API · Mobil sürüm 2.1.0
 
 [Proje ana sayfası](../README.md) · [Mobil kurulum](../pharmacare/README.md)
 
@@ -51,8 +51,30 @@ npm test
 
 Test adresi verilmezse entegrasyon testi atlanır. Bu geliştirme sunucusunu doğrudan internete açmayın.
 
-## Sürüm 2
+## Kayıt tutarlılığı ve paylaşım
 
 `/api/v1/care` ve `/api/v1/assistant` istekleri Bearer oturumu gerektirir. Planlı her saat bir Reminder kaydıdır. Doz kaydı hatırlatıcı satırını işlem boyunca kilitler. İlk kesin işlem geçerlidir. Erteleme geçicidir. Stok sıfırın altına düşmez. Eski günsüz kayıtlar Türkiye yerel tarihiyle değerlendirilir.
 
 Paylaşım onayı tek profile verilir. E-posta bildirimi ayrı bir izindir. Alındı ve atlandı kayıtları sonrasında ilaç adı içermeyen bir mesaj gönderilmeye çalışılır. Yeniden deneme kuyruğu veya uzaktan anlık bildirim hizmeti yoktur. Gerçek hesaplar için e-posta sahipliğini ayrıca doğrulayın. Üretime açmadan önce HTTPS, erişim denetimleri, anahtar saklama ve gizlilik incelemesi gerekir.
+
+## Bakım veren erişimi
+
+Aşağıdaki yolların başına `/api/v1/care` ekleyin. Tüm istekler için `Authorization: Bearer <token>` gönderin.
+
+| Yöntem ve yol | İşlem |
+| --- | --- |
+| `POST /invite` | Profil sahibi kendi planı için `{"profile":0}` veya aile üyesinin kimliğini gönderir. |
+| `POST /join` | Bakım veren `{"code":"…"}` ile istekte bulunur. Kodun özeti saklanır ve kod tek kullanımlıktır. |
+| `GET /state` | Kullanıcı kendi planlarını ve bekleyen ya da etkin bağlantıları alır. |
+| `PATCH /links/:id` | Sahip isteği onaylar. `{"alerts":false}` e-posta iznini kapalı tutar. |
+| `GET /state?link=ID` | Onaylanan bakım veren seçili profilin planını salt okunur olarak alır. |
+| `DELETE /links/:id` | İki taraftan biri erişimi iptal eder. Sonraki sorgular reddedilir. |
+
+Davet üretimi ile onay arasında en çok 15 dakika olabilir. Onaylanan erişim paylaşım sonlandırılana kadar sürer. Bekleyen istekte bakım veren profil ayrıntılarını okuyamaz.
+
+## İşletim notları
+
+- 2.0 veritabanında bakım tabloları zaten kuruluysa 2.1 için yeni şema göçü gerekmez. Bağımlılıkları `npm ci` ile yenileyip `npx prisma generate` çalıştırın.
+- Yeni parolalar en az 8 karakter ve en fazla 72 UTF-8 baytı olmalıdır. JWT doğrulaması HS256 ile sınırlandırılmıştır.
+- Hesap işlemlerinde IP adresine, davet işlemlerinde kullanıcıya göre süreç içi deneme sınırı uygulanır. HTTP 429 alırsanız Retry-After başlığını kontrol edin.
+- `npm audit` ile kilit dosyasındaki paketlerin bilinen açıklarını kontrol edin. Test veritabanı bilgilerini ve SMTP parolalarını paylaşmayın.
