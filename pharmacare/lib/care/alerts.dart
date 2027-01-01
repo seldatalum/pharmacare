@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'dose_alarms.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -67,11 +69,15 @@ int stableId(String key) =>
     key.codeUnits.fold<int>(17, (h, v) => (h * 31 + v) & 0x7fffffff);
 Future<void> queue(
     DateTime at, String key, String body, String? payload, bool sound,
-    {bool daily = false}) async {
+    {bool daily = false, bool ring = false}) async {
   final android = alerts.resolvePlatformSpecificImplementation<
       AndroidFlutterLocalNotificationsPlugin>();
   final exact = await android?.canScheduleExactNotifications() ?? false;
   if (!at.isAfter(DateTime.now())) return;
+  if (ring && !exact)
+    alarmNotice.value =
+        'Kesin alarm izni kapalı. Normal bildirim kullanılacak.';
+  final alarm = ring && exact;
   await alerts.zonedSchedule(
       id: stableId(key),
       title: 'PharmaCare',
@@ -79,17 +85,35 @@ Future<void> queue(
       payload: payload,
       matchDateTimeComponents: daily ? DateTimeComponents.time : null,
       scheduledDate: tz.TZDateTime.from(at, tz.local),
-      androidScheduleMode: exact
-          ? AndroidScheduleMode.exactAllowWhileIdle
-          : AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: alarm
+          ? AndroidScheduleMode.alarmClock
+          : exact
+              ? AndroidScheduleMode.exactAllowWhileIdle
+              : AndroidScheduleMode.inexactAllowWhileIdle,
       notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-              sound ? 'care_doses_$_tone' : 'care_quiet',
-              sound ? 'İlaç takibi' : 'Sessiz takip',
-              sound: sound && _tone != 'system'
-                  ? RawResourceAndroidNotificationSound(_tone)
-                  : null,
-              playSound: sound,
+              alarm
+                  ? 'care_ring_v1'
+                  : sound
+                      ? 'care_doses_$_tone'
+                      : 'care_quiet',
+              alarm
+                  ? 'İlaç alarmı'
+                  : sound
+                      ? 'İlaç takibi'
+                      : 'Sessiz takip',
+              category: alarm ? AndroidNotificationCategory.alarm : null,
+              audioAttributesUsage: alarm
+                  ? AudioAttributesUsage.alarm
+                  : AudioAttributesUsage.notification,
+              additionalFlags: alarm ? Int32List.fromList([4]) : null,
+              timeoutAfter: alarm ? 60000 : null,
+              sound: alarm
+                  ? const RawResourceAndroidNotificationSound('bloom')
+                  : sound && _tone != 'system'
+                      ? RawResourceAndroidNotificationSound(_tone)
+                      : null,
+              playSound: alarm || sound,
               importance: Importance.high,
               priority: Priority.high,
               actions: payload == null
@@ -241,9 +265,13 @@ Future<DateTime?> syncAlerts(
   if (jsonDecode(p.getString(AppConstants.userKey) ?? '{}')['id'] != uid)
     return null;
   if (p.getBool("all_notifications_enabled") == false) {
+    await clearDoseAlarms();
     await alerts.cancelAll();
     return null;
   }
+  final selected = selectedAlarms(p, uid, meds);
+  final scheduledIosTimes = await syncPhoneAlarms(meds, selected);
+  if (Platform.isAndroid) alarmNotice.value = null;
   await readTone(p);
   final daily = p.getBool('pc.review') ?? false;
   final list = tickets(uid, meds, DateTime.now(), profiles)
@@ -269,9 +297,14 @@ Future<DateTime?> syncAlerts(
     if (!ids.contains(a.id)) await alerts.cancel(id: a.id);
   }
   for (final a in list) {
-    if (a.at.isAfter(DateTime.now()))
-      await queue(a.at, a.key, a.body, a.payload,
-          p.getBool('vibration_enabled') ?? true);
+    if (!a.at.isAfter(DateTime.now())) continue;
+    final ring = a.key.endsWith('main') &&
+        selected.contains(int.tryParse(a.payload?.split('|')[1] ?? ''));
+    final systemSound =
+        ring && scheduledIosTimes.contains(a.at.millisecondsSinceEpoch ~/ 1000);
+    await queue(a.at, a.key, a.body, a.payload,
+        (p.getBool('vibration_enabled') ?? true) && !systemSound,
+        ring: Platform.isAndroid && ring);
   }
   return list.length == (daily ? 59 : 60) ? list.last.at : null;
 }

@@ -23,9 +23,11 @@ test('Concurrent dose, stock, scope, consent, revocation and schedule', {skip:!p
   const medicationId=(await api(a,'care/medicine',{...med,profile})).id;
   const plan={medicationId,times:['08:00','20:00'],daysOfWeek:[1,2,3,4,5,6,7],intervalDays:2,startDay:day,repeatAfter:10,dosageAmount:2};
   await api(b,'care/plan',plan,'POST',404);
-  await api(a,'care/plan',plan);
+  const created=await api(a,'care/plan',plan);
+  assert.equal(created.count,2);
   await api(a,'care/plan',plan,'POST',400);
   const [x,y]=(await api(a,'care/state')).meds[0].reminders;
+  assert.deepEqual(new Set(created.reminderIds),new Set([x.id,y.id]));
   await api(b,'care/dose/'+x.id,{day,status:'taken'},'POST',404);
   await api(a,'care/dose/'+x.id,{day,status:'snoozed',minutes:5});
   const records=await Promise.all([1,2,3].map(()=>api(a,'care/dose/'+x.id,{day,status:'taken'})));

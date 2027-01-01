@@ -420,7 +420,11 @@ extension People on _Care {
             _jade,
             Column(children: [
               SwitchListTile(
-                  title: Text(lang('Yerel bildirimler', 'Local notifications')),
+                  title: Text(lang(
+                      'Bildirimler ve alarmlar', 'Notifications and alarms')),
+                  subtitle: note(lang(
+                      'Alarmı Dolap → ilaç ayrıntısı bölümünde her saat için ayrı açabilirsin.',
+                      'Enable alarms for individual times in your cabinet.')),
                   value: prefs.getBool('all_notifications_enabled') ?? true,
                   onChanged: (v) async {
                     if (v && !await permissions()) {
@@ -428,10 +432,15 @@ extension People on _Care {
                       return;
                     }
                     await prefs.setBool('all_notifications_enabled', v);
+                    if (!v) {
+                      await clearDoseAlarms();
+                      await alerts.cancelAll();
+                    }
                     await refresh();
                   }),
               SwitchListTile(
-                  title: Text(lang('Bildirim sesi', 'Notification sound')),
+                  title:
+                      Text(lang('Normal bildirim sesi', 'Notification sound')),
                   value: prefs.getBool('vibration_enabled') ?? true,
                   onChanged: (v) async {
                     await prefs.setBool('vibration_enabled', v);

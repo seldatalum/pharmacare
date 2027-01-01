@@ -243,6 +243,9 @@ extension Extras on _Care {
                     ])),
                 if (link == 0)
                   PopupMenuButton<String>(
+                      tooltip: lang('İlaç işlemleri', 'Medicine options'),
+                      icon:
+                          Icon(Icons.more_horiz_rounded, color: colors.primary),
                       onSelected: (v) {
                         if (v == 'edit') {
                           medicine(m);
@@ -284,7 +287,7 @@ extension Extras on _Care {
               LinearProgressIndicator(
                   value: n / cap,
                   color: tint,
-                  minHeight: 6,
+                  minHeight: 4,
                   borderRadius: BorderRadius.circular(5),
                   semanticsLabel: 'Son doldurulan stoğa göre kalan miktar'),
             ])),

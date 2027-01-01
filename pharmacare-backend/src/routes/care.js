@@ -123,10 +123,10 @@ router.post('/plan',async(req,res)=>{
  const result=await db.$transaction(async tx=>{
    await tx.$queryRaw`SELECT id FROM "UserMedication" WHERE id=${link.id} FOR UPDATE`;
    if(await tx.reminder.count({where:{userMedId:link.id,isActive:true,time:{in:times},daysOfWeek:{hasSome:daysOfWeek}}}))return null;
-   return tx.reminder.createMany({data:[...new Set(times)].map(time=>({userMedId:link.id,time,daysOfWeek,startDay,intervalDays,dosageAmount,repeatAfter}))});
+   return tx.reminder.createManyAndReturn({select:{id:true},data:[...new Set(times)].map(time=>({userMedId:link.id,time,daysOfWeek,startDay,intervalDays,dosageAmount,repeatAfter}))});
  });
  if(!result)return bad(res,'Aynı saat için etkin plan var. Önce mevcut planı durdurun.');
- res.json(result);
+ res.json({count:result.length,reminderIds:result.map(r=>r.id)});
 });
 router.post('/stop/:id',async(req,res)=>{
  const r=await db.reminder.updateMany({where:{id:Number(req.params.id),userMed:{userId:req.userId},isActive:true},

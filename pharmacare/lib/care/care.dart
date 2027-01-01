@@ -1,3 +1,4 @@
+import 'dose_alarms.dart';
 import 'login_memory.dart';
 import 'dart:async';
 import 'dart:io';
@@ -91,7 +92,7 @@ Widget field(TextEditingController ctrl, String title,
             keyboardType: number ? TextInputType.number : null,
             decoration: InputDecoration(
                 labelText: title, hintText: hint, suffixIcon: suffix)));
-const _indigo = Color(0xff7764f5);
+const _indigo = Color(0xff527ad6);
 const _sky = Color(0xff3296ec);
 const _jade = Color(0xff11b797);
 const _rose = Color(0xffef6189);
@@ -110,15 +111,11 @@ Color _formTint(String? form) => switch (form) {
 Widget tile(BuildContext c, IconData i, [Color tint = _indigo]) {
   final dark = Theme.of(c).brightness == Brightness.dark;
   return Container(
-    width: 46,
-    height: 46,
+    width: 40,
+    height: 40,
     decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tint.withAlpha(85), tint.withAlpha(22)],
-        ),
-        borderRadius: BorderRadius.circular(16)),
+        color: tint.withAlpha(dark ? 42 : 25),
+        borderRadius: BorderRadius.circular(11)),
     child: Icon(i,
         color: Color.lerp(
             tint, dark ? Colors.white : Colors.black, dark ? .56 : .36)),
@@ -132,26 +129,10 @@ Widget panel(Color tint, Widget w, {double padding = 16, Color? color}) =>
             padding: EdgeInsets.all(padding),
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  stops: const [0, .55, 1],
-                  colors: [
-                    Color.alphaBlend(tint.withAlpha(41),
-                        color ?? Theme.of(c).colorScheme.surface),
-                    color ?? Theme.of(c).colorScheme.surface,
-                    Color.alphaBlend(tint.withAlpha(11),
-                        color ?? Theme.of(c).colorScheme.surface),
-                  ],
-                ),
-                border: Border.all(color: tint.withAlpha(47)),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x07013031),
-                      blurRadius: 15,
-                      offset: Offset(0, 5))
-                ]),
+                color: color ?? Theme.of(c).colorScheme.surface,
+                border: Border.all(
+                    color: Theme.of(c).colorScheme.onSurface.withAlpha(22)),
+                borderRadius: BorderRadius.circular(16)),
             child: w));
 Future<T?> sheet<T>(BuildContext context, String title,
         Widget Function(BuildContext, StateSetter) body) =>
@@ -187,6 +168,68 @@ Future<bool> confirm(BuildContext c, String title, String info,
                   child: Text(label ?? lang("Onayla", "Confirm")))
             ])) ??
     false;
+
+Widget quickAction(
+    BuildContext context, IconData? icon, String label, VoidCallback? onTap,
+    {bool primary = false}) {
+  final c = Theme.of(context).colorScheme;
+  final dark = c.brightness == Brightness.dark;
+  return FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+          backgroundColor: primary ? c.primary : c.surface,
+          foregroundColor: primary ? c.onPrimary : c.primary,
+          side: primary
+              ? null
+              : BorderSide(color: c.primary.withAlpha(dark ? 104 : 82)),
+          minimumSize: Size(44, simple ? 48 : 36),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          padding:
+              EdgeInsets.symmetric(horizontal: simple ? 14 : 10, vertical: 7),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[Icon(icon, size: 18), space(5)],
+        Flexible(
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: simple ? 16 : 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -.15)))
+      ]));
+}
+
+class QuickActions extends StatelessWidget {
+  final VoidCallback? add, plan;
+  final VoidCallback assistant;
+  const QuickActions({super.key, this.add, this.plan, required this.assistant});
+  @override
+  Widget build(BuildContext context) =>
+      Wrap(spacing: 8, runSpacing: 2, children: [
+        if (add != null)
+          quickAction(context, Icons.add_rounded,
+              lang('İlaç ekle', 'Add medicine'), add,
+              primary: true),
+        if (plan != null)
+          quickAction(context, Icons.alarm_add_rounded,
+              lang('Plan ekle', 'Add plan'), plan),
+        quickAction(context, Icons.menu_book_outlined,
+            lang('Asistan', 'Assistant'), assistant)
+      ]);
+}
+
+ButtonStyle doseActionStyle(ColorScheme c, String key) {
+  final main = key == 'taken';
+  final ink = key == 'skipped' ? c.error : c.primary;
+  return FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      minimumSize: Size(44, simple ? 50 : 38),
+      foregroundColor: main ? c.onPrimary : ink,
+      backgroundColor: main
+          ? c.primary
+          : ink.withAlpha(c.brightness == Brightness.dark ? 29 : 17),
+      side: main ? null : BorderSide(color: ink.withAlpha(93)));
+}
 
 class CareHome extends StatefulWidget {
   const CareHome({super.key});
@@ -562,14 +605,29 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
     });
   }
 
-  Widget section(String title, [String? button, VoidCallback? onTap]) =>
-      Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 12),
-          child: Row(children: [
-            Expanded(child: bold(title, 20)),
-            if (button != null)
-              TextButton(onPressed: onTap, child: Text(button))
-          ]));
+  Widget section(String title, [String? button, VoidCallback? onTap]) {
+    final add = button?.startsWith('+') == true;
+    final action = button == null
+        ? null
+        : quickAction(context, add ? Icons.add_rounded : null,
+            add ? button.substring(1).trim() : button, onTap,
+            primary: add);
+    return Padding(
+        padding: const EdgeInsets.only(top: 5, bottom: 8),
+        child: LayoutBuilder(builder: (c, b) {
+          if (action != null &&
+              (b.maxWidth < 305 || MediaQuery.textScalerOf(c).scale(14) > 17)) {
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [bold(title, 18), action]);
+          }
+          return Row(children: [
+            Expanded(child: bold(title, 18)),
+            if (action != null) action
+          ]);
+        }));
+  }
+
   Widget week() {
     final start = shift(focus, 1 - focus.weekday);
     return Row(
@@ -586,26 +644,26 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                   child: AnimatedContainer(
                       duration: speed,
                       margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      padding: const EdgeInsets.symmetric(vertical: 7),
                       decoration: BoxDecoration(
-                          color: selected ? colors.primary : null,
-                          borderRadius: BorderRadius.circular(20)),
+                          color: selected ? colors.primaryContainer : null,
+                          borderRadius: BorderRadius.circular(12)),
                       child: Column(children: [
                         FittedBox(
                             child: Text(weekdays[i],
                                 style: TextStyle(
                                     color: selected
-                                        ? colors.onPrimary
+                                        ? colors.primary
                                         : colors.onSurfaceVariant,
                                     fontSize: 13))),
-                        space(6),
-                        bold('${d.day}', 18,
-                            selected ? colors.onPrimary : colors.onSurface),
-                        space(6),
+                        space(3),
+                        bold('${d.day}', 16,
+                            selected ? colors.primary : colors.onSurface),
+                        space(3),
                         CircleAvatar(
                             radius: 2.5,
                             backgroundColor: day(now) == day(d)
-                                ? (selected ? colors.onPrimary : colors.primary)
+                                ? (selected ? colors.primary : colors.primary)
                                 : Colors.transparent)
                       ])))));
     }));
@@ -630,23 +688,19 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
             : '${two(left.inHours)}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)} ${lang('kaldı', 'left')}';
     return Container(
         decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(29),
-            gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                colors: [
-                  Color(0xff362675),
-                  Color(0xff5544b8),
-                  Color(0xff2058aa),
-                  Color(0xff00687c),
-                ],
-                stops: [0, .38, .74, 1],
-                end: Alignment.bottomRight)),
-        padding: const EdgeInsets.all(20),
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.topRight,
+                colors: Theme.of(context).brightness == Brightness.dark
+                    ? const [Color(0xff1e3357), Color(0xff233f6c)]
+                    : const [Color(0xff214a9b), Color(0xff3262bd)])),
+        padding: const EdgeInsets.fromLTRB(17, 16, 16, 14),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             SizedBox.square(
-                dimension: 86,
+                dimension: 65,
                 child: Stack(alignment: Alignment.center, children: [
                   Positioned.fill(
                       child: TweenAnimationBuilder<double>(
@@ -657,14 +711,14 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                           builder: (c, v, w) => CircularProgressIndicator(
                               value: v,
                               strokeCap: StrokeCap.round,
-                              strokeWidth: 8,
-                              color: const Color(0xff97f6e5),
+                              strokeWidth: 6,
+                              color: const Color(0xffa6d9ff),
                               backgroundColor: Colors.white24))),
                   Padding(
                       padding: const EdgeInsets.all(9),
                       child: FittedBox(
                           child:
-                              bold('$taken/${today.length}', 23, Colors.white)))
+                              bold('$taken/${today.length}', 18, Colors.white)))
                 ])),
             space(20),
             Expanded(
@@ -676,7 +730,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                           ? lang('Bugün', 'Today')
                           : '${lang('Bugün', 'Today')}  •  %${(100 * taken / today.length).round()}',
                       16,
-                      const Color(0xffd5fffa)),
+                      const Color(0xffdcecff)),
                   space(5),
                   bold(
                       today.isEmpty
@@ -694,21 +748,24 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                       style: const TextStyle(color: Colors.white, fontSize: 14))
                 ]))
           ]),
-          const Divider(color: Colors.white24, height: 34),
+          const Divider(color: Colors.white24, height: 22),
           Row(children: [
-            const Icon(Icons.schedule_rounded, color: Color(0xff97f6e5)),
-            space(10),
+            const Icon(Icons.schedule_rounded, color: Colors.white, size: 19),
+            space(8),
             Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 2,
                     children: [
                   if (next != null)
                     bold(
-                        "$nextLabel · ${displayName(next.med['name'])} • ${clock(next.next).replaceAll(':', '.')}",
-                        17,
+                        "$nextLabel · ${displayName(next.med['name'])}  ${clock(next.next)}",
+                        15,
                         Colors.white),
                   Text(label,
-                      style: const TextStyle(fontSize: 15, color: Colors.white))
+                      style: const TextStyle(
+                          fontSize: 13, color: Color(0xffe4efff)))
                 ]))
           ])
         ]));
@@ -746,10 +803,10 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                 ])),
             bold(clock(d.at), 17, colors.primary)
           ]),
-          gap,
+          space(2),
           Row(children: [
             Icon(done ? Icons.check_circle_outline : Icons.access_time,
-                size: 18, color: colors.primary),
+                size: 18, color: Color.lerp(tint, colors.onSurface, .35)),
             space(6),
             Expanded(
                 child: Text(d.log?["pendingSync"] == true
@@ -784,15 +841,7 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                   SizedBox(
                       width: w,
                       child: FilledButton(
-                          style: FilledButton.styleFrom(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              backgroundColor: entry.key == 'taken'
-                                  ? const Color(0xff007361)
-                                  : entry.key == 'snoozed'
-                                      ? const Color(0xff774b16)
-                                      : const Color(0xff963453),
-                              foregroundColor: Colors.white),
+                          style: doseActionStyle(colors, entry.key),
                           onPressed: busy ? null : () => action(d, entry.key),
                           child: Text(entry.value)))
               ]);
@@ -810,30 +859,12 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
         meds.where((m) => m['stockCount'] <= m['stockThreshold']).toList();
     return [
       hero(),
-      gap,
-      panel(
-          _iris,
-          ListTile(
-              onTap: assistant,
-              leading: tile(context, Icons.auto_awesome, _iris),
-              title: bold(lang('PharmaCare Asistan', 'PharmaCare Assistant')),
-              subtitle: note(lang('Kutuyu tara, dinle veya plan oluştur',
-                  'Scan, listen or make a plan')),
-              trailing: const Icon(Icons.arrow_forward_rounded)),
-          padding: 0),
-      if (link == 0) ...[
-        gap,
-        Wrap(spacing: 10, runSpacing: 6, children: [
-          FilledButton.icon(
-              onPressed: () => medicine(),
-              icon: const Icon(Icons.add),
-              label: Text(lang('İlaç ekle', 'Add medicine'))),
-          OutlinedButton.icon(
-              onPressed: () => plan(),
-              icon: const Icon(Icons.alarm_add),
-              label: Text(lang('Plan ekle', 'Add plan')))
-        ])
-      ],
+      Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: QuickActions(
+              add: link == 0 ? () => medicine() : null,
+              plan: link == 0 ? () => plan() : null,
+              assistant: assistant)),
       if (low.isNotEmpty) ...[
         gap,
         panel(
@@ -928,8 +959,6 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
     return Scaffold(
         bottomNavigationBar: NavigationBar(
             selectedIndex: index,
-            indicatorColor:
-                const [_indigo, _sky, _iris, _rose, _jade][index].withAlpha(68),
             labelBehavior: simple
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
@@ -944,11 +973,11 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                     constraints: const BoxConstraints(maxWidth: 690),
                     child: Column(children: [
                       Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
                           child: Row(children: [
                             InkWell(
                                 onTap: () => edit(() => index = 4),
-                                child: avatar(23)),
+                                child: avatar(20)),
                             space(12),
                             Expanded(
                                 child: InkWell(
@@ -974,15 +1003,18 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                                             const Icon(Icons.expand_more)
                                           ])
                                         ]))),
-                            IconButton(
-                                tooltip: lang('PharmaCare Asistan',
-                                    'PharmaCare Assistant'),
-                                onPressed: assistant,
-                                icon: const Icon(Icons.auto_stories_outlined)),
+                            if (index != 0)
+                              IconButton(
+                                  tooltip: lang('PharmaCare Asistan',
+                                      'PharmaCare Assistant'),
+                                  onPressed: assistant,
+                                  icon:
+                                      const Icon(Icons.auto_stories_outlined)),
                             IconButton(
                                 tooltip: lang('Yenile', 'Refresh'),
                                 onPressed: refresh,
-                                icon: const Icon(Icons.refresh_rounded))
+                                icon: Icon(Icons.refresh_rounded,
+                                    color: colors.primary))
                           ])),
                       if (busy) const LinearProgressIndicator(),
                       Expanded(
@@ -1051,6 +1083,14 @@ class _Care extends State<CareHome> with WidgetsBindingObserver {
                                                           'Geri dön',
                                                           'Back')))),
                                               padding: 0),
+                                        if (index == 4)
+                                          ValueListenableBuilder<String?>(
+                                              valueListenable: alarmNotice,
+                                              builder: (_, text, child) =>
+                                                  text == null
+                                                      ? const SizedBox.shrink()
+                                                      : panel(
+                                                          _indigo, Text(text))),
                                         if (warning != null && index == 4)
                                           panel(_amber, Text(warning!)),
                                         if (own != null &&

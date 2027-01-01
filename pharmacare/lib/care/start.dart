@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
 import 'alerts.dart';
 
-const ocean = Color(0xff4546b5), mint = Color(0xffc3c6ff);
+const ocean = Color(0xff2454be), mint = Color(0xffa9c8ff);
 final settings = ValueNotifier<int>(0);
 late SharedPreferences prefs;
 bool get english => prefs.getBool('pc.en') ?? false;
@@ -18,17 +18,17 @@ ThemeData careTheme(Brightness b) {
   final dark = b == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: ocean, brightness: b).copyWith(
       primary: dark ? mint : ocean,
-      onPrimary: dark ? const Color(0xff171854) : Colors.white,
-      surface: dark ? const Color(0xff1b2036) : Colors.white,
-      onSurface: dark ? const Color(0xfff4f5ff) : const Color(0xff151935),
+      onPrimary: dark ? const Color(0xff102653) : Colors.white,
+      surface: dark ? const Color(0xff191f2b) : Colors.white,
+      onSurface: dark ? const Color(0xfff4f5ff) : const Color(0xff132037),
       onSurfaceVariant:
           dark ? const Color(0xffc4c9e1) : const Color(0xff475069),
       primaryContainer:
-          dark ? const Color(0xff373969) : const Color(0xffe3e5ff));
+          dark ? const Color(0xff253a5e) : const Color(0xffe3eeff));
   final base = ThemeData(useMaterial3: true, colorScheme: scheme);
   return base.copyWith(
       scaffoldBackgroundColor:
-          dark ? const Color(0xff0e1222) : const Color(0xfff6f7ff),
+          dark ? const Color(0xff0e131c) : const Color(0xfff4f6fa),
       textTheme: base.textTheme.copyWith(
           bodyMedium:
               TextStyle(fontSize: 16, height: 1.4, color: scheme.onSurface),
@@ -43,20 +43,46 @@ ThemeData careTheme(Brightness b) {
           filled: true,
           fillColor: scheme.surface,
           border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(color: scheme.outlineVariant)),
           enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(color: scheme.outlineVariant))),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+              elevation: 0,
+              minimumSize: const Size(64, 46),
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              textStyle:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
       filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-              minimumSize: const Size(54, 52),
+              minimumSize: const Size(48, 42),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11)),
               textStyle:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
-      navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: scheme.surface,
-          indicatorColor: scheme.primaryContainer,
-          height: 74));
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 42),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              foregroundColor: scheme.primary,
+              side: BorderSide(color: scheme.primary.withAlpha(150)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11)),
+              textStyle:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+              textStyle:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))),
+      chipTheme: base.chipTheme.copyWith(selectedColor: scheme.primaryContainer, checkmarkColor: scheme.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+      navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surface, elevation: 0, indicatorColor: Colors.transparent, iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(size: 23, color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant)), labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(fontSize: 12, letterSpacing: 0, fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500, color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant)), height: 66));
 }
 
 class PharmaRoot extends StatefulWidget {

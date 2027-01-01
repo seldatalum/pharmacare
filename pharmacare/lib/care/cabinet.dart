@@ -253,7 +253,7 @@ extension Cabinet on _Care {
                     u(() => msg = 'Form önerilemedi. Kutudan seç.');
                 }
               },
-              icon: const Icon(Icons.auto_awesome),
+              icon: const Icon(Icons.text_fields_rounded),
               label: Text(
                   lang('Ürün adından form öner', 'Suggest form from name'))),
         gap,
@@ -317,6 +317,60 @@ extension Cabinet on _Care {
             label: lang('Plan oluştur', 'Create plan'))) await plan(result);
   }
 
+  String get alarmHint => Platform.isIOS
+      ? lang('Sessiz modda da çalabilir. Alarmı durdurmak doz kaydetmez.',
+          'May sound in Silent Mode. Stopping does not log a dose.')
+      : lang(
+          'Android alarm sesi en fazla 60 saniye tekrarlanır. Durdurmak için bildirimi kaydır.',
+          'Alarm sound repeats for up to 60 seconds. Swipe to dismiss.');
+
+  Future<String?> alarmPermission() async {
+    if (prefs.getBool('all_notifications_enabled') == false) {
+      return lang('Önce Profil → Bildirimler ve alarmlar seçeneğini aç.',
+          'Enable notifications and alarms in Profile first.');
+    }
+    final result = await requestDoseAlarms(alerts);
+    if (result == 'ok') return null;
+    if (result == 'unsupported')
+      return lang(
+          'Sistem alarmı için iOS 26 veya üzeri gerekir. Normal bildirim kullanabilirsin.',
+          'System alarms require iOS 26 or later. Regular reminders are available.');
+    return Platform.isIOS
+        ? lang('Ayarlar → PharmaCare bölümünden alarm iznini kontrol et.',
+            'Check alarm permissions in Settings → PharmaCare.')
+        : lang('Bildirim ve kesin alarm izinlerini kontrol et.',
+            'Check notification and exact alarm permissions.');
+  }
+
+  Future<void> changeAlarm(BuildContext detail, int rid, bool enabled) async {
+    if (enabled) {
+      final issue = await alarmPermission();
+      if (issue != null) {
+        if (detail.mounted) Navigator.pop(detail);
+        say(issue);
+        return;
+      }
+    }
+    if (!detail.mounted || !mounted || link != 0) return;
+    Navigator.pop(detail);
+    try {
+      if (!await prefs.setBool(alarmKey(uid, rid), enabled))
+        throw StateError('storage');
+      edit(() {});
+      await syncAlerts(uid, rows(own?['meds']), people);
+      final status = alarmNotice.value;
+      say(status ??
+          (enabled
+              ? lang('Alarm seçildi. Yaklaşan saatleri kontrol et.',
+                  'Alarm selected. Check upcoming times.')
+              : lang('Alarm kapatıldı. Normal bildirim devam eder.',
+                  'Alarm off. Regular reminders continue.')));
+    } catch (_) {
+      say(lang('Alarm güncellemesi doğrulanamadı. Planı yenile.',
+          'Could not verify alarms. Refresh your plan.'));
+    }
+  }
+
   Future<void> plan([int? initial]) async {
     if (meds.isEmpty) {
       say('Önce bu profile ilaç ekle.');
@@ -329,7 +383,8 @@ extension Cabinet on _Care {
     DateTime start = focus.isBefore(midnight(now)) ? now : focus;
     var times = <String>{}, days = {1, 2, 3, 4, 5, 6, 7};
     String msg = '';
-    bool saving = false;
+    bool saving = false, ring = false, checking = false;
+    String? alarmIssue;
     final saved = await sheet<bool>(
         context, lang('Hatırlatıcı planı', 'Reminder plan'), (c, u) {
       Future<void> addTime() async {
@@ -355,15 +410,16 @@ extension Cabinet on _Care {
           u(() => msg = 'Saat, gün, aralık ve miktarı kontrol et.');
           return;
         }
+        if (checking || saving) return;
         final m = meds.firstWhere((m) => m['id'] == id);
         if (!await confirm(c, lang('Planı kontrol et', 'Check your plan'),
-                "$person • ${m['name']}\n${dateText(start)} itibarıyla ${step == 1 ? 'her gün' : '$step günde bir'}\n${(times.toList()..sort()).join(' · ')}\n${step == 1 ? days.map((d) => weekdays[d - 1]).join(', ') : ''}\nHer kayıt için $n ${unit(m)}.\nReçetendeki bilgileri kontrol ettin mi?",
+                "$person • ${m['name']}\n${dateText(start)} itibarıyla ${step == 1 ? 'her gün' : '$step günde bir'}\n${(times.toList()..sort()).join(' · ')}\n${step == 1 ? days.map((d) => weekdays[d - 1]).join(', ') : ''}\nHer kayıt için $n ${unit(m)}.\n${ring ? 'Bildirim + alarm' : 'Normal bildirim'}\nReçetendeki bilgileri kontrol ettin mi?",
                 label: lang('Planı kaydet', 'Save plan')) ||
             !c.mounted ||
             saving) return;
         u(() => saving = true);
         try {
-          await api.post('/care/plan', data: {
+          final response = await api.post('/care/plan', data: {
             'medicationId': id,
             'times': times.toList(),
             'startDay': day(start),
@@ -372,6 +428,19 @@ extension Cabinet on _Care {
             'dosageAmount': n,
             'repeatAfter': repeat
           });
+          if (ring) {
+            try {
+              final ids = (response.data['reminderIds'] as List).cast<int>();
+              if (ids.length != times.length) throw StateError('ids');
+              for (final rid in ids) {
+                if (!await prefs.setBool(alarmKey(uid, rid), true))
+                  throw StateError('storage');
+              }
+            } catch (_) {
+              alarmIssue =
+                  'Plan kaydedildi. Alarmı Dolap bölümünden kontrol et.';
+            }
+          }
           if (c.mounted) Navigator.pop(c, true);
         } catch (e) {
           if (c.mounted)
@@ -409,7 +478,7 @@ extension Cabinet on _Care {
                 msg = 'Taslak oluşturuldu. Saatleri ve günleri kontrol et.';
               });
             },
-            icon: const Icon(Icons.auto_awesome),
+            icon: const Icon(Icons.text_fields_rounded),
             label: Text(lang('Metinden taslak çıkar', 'Draft from text'))),
         if (own?['ai'] == true)
           TextButton(
@@ -499,6 +568,36 @@ extension Cabinet on _Care {
         else
           note('Seçilen başlangıçtan itibaren gün aralığı kullanılır.'),
         gap,
+        if (Platform.isIOS || Platform.isAndroid) ...[
+          panel(
+              ring ? _indigo : _sky,
+              SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(
+                      ring ? Icons.alarm_on_rounded : Icons.alarm_add_rounded),
+                  title: Text(lang('Alarm da kur', 'Add an alarm')),
+                  subtitle: note(checking
+                      ? lang('İzin kontrol ediliyor…', 'Checking permission…')
+                      : alarmHint),
+                  value: ring,
+                  onChanged: saving || checking
+                      ? null
+                      : (v) async {
+                          u(() {
+                            checking = true;
+                            msg = '';
+                          });
+                          final issue = v ? await alarmPermission() : null;
+                          if (c.mounted)
+                            u(() {
+                              checking = false;
+                              ring = v && issue == null;
+                              msg = issue ?? '';
+                            });
+                        }),
+              padding: 12),
+          gap,
+        ],
         bold(lang(
             'Yanıt gelmezse bir kez tekrarla', 'Repeat once if unanswered')),
         Wrap(spacing: 6, children: [
@@ -511,7 +610,7 @@ extension Cabinet on _Care {
         if (msg.isNotEmpty) Text(msg),
         gap,
         FilledButton(
-            onPressed: saving ? null : submit,
+            onPressed: saving || checking ? null : submit,
             child: Text(lang('Önizle ve onayla', 'Preview and confirm')))
       ]);
     });
@@ -521,6 +620,13 @@ extension Cabinet on _Care {
           say('Bildirim izni kapalı. Sistem ayarlarını kontrol et.');
       } catch (_) {}
       await refresh();
+      if (ring && mounted) {
+        final info = alarmIssue ??
+            (offline || error != null
+                ? 'Planı yenileyip alarmı doğrula.'
+                : alarmNotice.value);
+        if (info != null) say(info);
+      }
     }
   }
 
@@ -597,7 +703,7 @@ extension Cabinet on _Care {
           if (m['barcode']?.toString().isNotEmpty == true)
             note("Barkod • ${m['barcode']}"),
           for (final r
-              in rows(m['reminders']).where((v) => v['isActive'] == true))
+              in rows(m['reminders']).where((v) => v['isActive'] == true)) ...[
             ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.alarm),
@@ -619,6 +725,14 @@ extension Cabinet on _Care {
                             await run(() => api.post("/care/stop/${r['id']}"));
                         },
                         child: Text(lang('Durdur', 'Stop')))),
+            if (link == 0 && (Platform.isIOS || Platform.isAndroid))
+              SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text("${r['time']} · ${lang('Alarm', 'Alarm')}"),
+                  subtitle: note(alarmHint),
+                  value: prefs.getBool(alarmKey(uid, r['id'])) ?? false,
+                  onChanged: (v) => changeAlarm(detail, r['id'], v)),
+          ],
           if (link == 0)
             Wrap(spacing: 6, children: [
               TextButton.icon(

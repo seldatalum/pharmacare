@@ -1,3 +1,4 @@
+import '../../care/dose_alarms.dart';
 import 'package:flutter/services.dart';
 import '../../care/offline.dart';
 import 'package:dio/dio.dart';
@@ -139,6 +140,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await clearDoseAlarms();
     final id = _user?.id;
     if (id != null) {
       try {
