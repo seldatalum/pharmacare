@@ -413,7 +413,7 @@ extension People on _Care {
                     icon: const Icon(Icons.widgets_outlined),
                     label: Text(lang('Widget kurulumu ve durum',
                         'Widget setup and status'))),
-              note('PharmaCare 2.1.0 • 3')
+              note('PharmaCare 2.2.0 • 4')
             ])),
         section(lang('Hatırlatmalar', 'Reminders')),
         panel(

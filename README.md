@@ -1,10 +1,17 @@
 # PharmaCare
 
-**İlaç hatırlatma, stok ve aile takibi • v2.1.0**
+**İlaç hatırlatma, stok ve aile takibi • v2.2.0**
 
 PharmaCare, günlük ilaç planını tek bir zaman çizelgesinde gösteren bir mühendislik tasarımı projesidir. Kullanıcı bir dozu kaydettiğinde stok güncellenir. Bağlantı kesilirse uygulama son planı cihazdan açar ve bekleyen doz kayıtlarını bağlantı geri geldiğinde sunucuya iletir.
 
-[Flutter kurulumu](pharmacare/README.md) · [API ve PostgreSQL](pharmacare-backend/README.md) · [Sürüm notları](https://github.com/seldatalum/pharmacare/releases/tag/v2.1.0)
+[Flutter kurulumu](pharmacare/README.md) · [API ve PostgreSQL](pharmacare-backend/README.md) · [Sürüm notları](https://github.com/seldatalum/pharmacare/releases/tag/v2.2.0)
+
+## 2.2.0 ile gelen yenilikler
+
+- **İsteğe bağlı alarm** — Plan eklerken **Alarm da kur** seçeneğiyle normal bildirime ek olarak desteklenen iPhone’larda sistem alarmı kurabilirsiniz. Alarmı durdurmak doz kaydı oluşturmaz.
+- **Günlük takip** — İlaç ekle, Plan ekle ve Asistan kısayolları daha az yer kaplar. Aldım, Ertele ve Atladım işlemleri açık ve koyu temada farklı renklerle gösterilir.
+
+[Alarm kurulumu ve cihaz testi](pharmacare/README.md) · [Plan API’si](pharmacare-backend/README.md)
 
 ## Uygulamada bir gün
 

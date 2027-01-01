@@ -1,8 +1,18 @@
-# PharmaCare mobil uygulaması · 2.1.0
+# PharmaCare mobil uygulaması · 2.2.0
 
 [Proje ana sayfası](../README.md) · [API kurulumu](../pharmacare-backend/README.md)
 
 Önce API’yi başlatın. Flutter, Android için Android SDK ve JDK 17, iOS için macOS, Xcode ve CocoaPods gerekir. Geliştirme ortamı Flutter 3.50 ve Dart 3.14 kullanır. iOS alt sınırı 15.5 sürümüdür.
+
+## 2.2.0 · İlaç alarmı
+
+**Plan ekle → Alarm da kur** seçeneğini açın ve sistem iznini verin. Tercih her cihazda ayrı saklanır. Alarmı durdurduğunuzda stok değişmez. Doz kaydı için uygulamadaki veya normal bildirimdeki işlemleri kullanın.
+
+- **iPhone** — Sistem alarmı için iOS 26 veya üzeri ve AlarmKit içeren bir SDK gerekir. Önceki iOS sürümlerinde normal bildirimler devam eder. Aynı saate gelen alarmlar birleşir, doz kayıtları ayrı kalır.
+- **Planlama sınırı** — iPhone’da 60 günlük aralıkta en yakın 24 alarm saati planlanır. Sonraki alarmların eklenmesi için uygulamayı düzenli açın. İzinleri değiştirdikten sonra planı yenileyin.
+- **Android** — Ayrı ses kanalı ve kesin alarm izni kullanılır. İzin verilmezse normal bildirime dönülür. Ses davranışı cihaz ayarlarına bağlıdır.
+
+Cihaz testi için iki dakika sonrasına örnek bir plan kurun. Telefonu sessize alıp ekranı kilitleyin. Alarmı durdurduktan sonra dozun hâlâ yanıt beklediğini ve stoğun değişmediğini kontrol edin. Test planını kapatın.
 
 ## 1. Yerel bağlantı
 

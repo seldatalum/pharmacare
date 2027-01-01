@@ -1,8 +1,18 @@
-# PharmaCare API · Mobil sürüm 2.1.0
+# PharmaCare API · Mobil sürüm 2.2.0
 
 [Proje ana sayfası](../README.md) · [Mobil kurulum](../pharmacare/README.md)
 
 Node.js 22 veya 24, npm ve çalışan PostgreSQL gerekir. Express API, Prisma 5 üzerinden veritabanına erişir. Komutları bu klasörde çalıştırın.
+
+## 2.2.0 · Plan oluşturma
+
+`POST /api/v1/care/plan` başarılı olduğunda yeni hatırlatıcıların kimliklerini de döndürür. İki saatli örnek bir yanıt aşağıdadır.
+
+```json
+{"count": 2, "reminderIds": [101, 102]}
+```
+
+Mobil uygulama, alarm tercihini bu kimliklerle cihazda saklar. API alarm sesi çalmaz. 2.1.0’dan güncelleme için yeni veritabanı göçü gerekmez. Mobil uygulamadan önce API’yi güncelleyip yeniden başlatın.
 
 ## İlk kurulum
 
